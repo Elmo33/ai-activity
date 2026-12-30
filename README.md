@@ -1,14 +1,14 @@
 # AI Activity
 
 A local Windows monitor for ChatGPT, Codex, Claude and the tasks they start.
-Find out which process is holding memory, what was running during a spike and
-how long a local check has been waiting. Keep using your existing desktop apps.
+See how much memory and CPU your AI tools use, how much is free, and which
+local tasks are waiting. Keep using your existing desktop apps.
 
 [Download the Windows x64 release](https://github.com/Elmo33/ai-activity/releases/latest) ·
 [Track a command](https://github.com/Elmo33/ai-activity/blob/main/docs/tracking.md) ·
 [MIT license](LICENSE)
 
-![AI Activity showing a sample chat, its local processes and a task queue](docs/live.png)
+![Live memory and CPU bars with example chats, shared apps and free capacity](docs/live.png)
 
 *The screenshots use fictional tasks and measurements rendered by the test suite.*
 
@@ -18,24 +18,29 @@ how long a local check has been waiting. Keep using your existing desktop apps.
    `AI-Activity-windows-x64.zip` and extract the entire folder.
 2. Open **AIActivity.exe**. No admin access, login, package manager or setup wizard is needed.
    The release is unsigned. If local policy restricts unsigned files, use an approved build.
-3. Select **Apps** to see detected processes immediately. Select **Live breakdown**
-   to inspect an identified chat or see what is shared or unassigned.
+3. **Live** opens on **Whole laptop**. Hover over a row to find it in both
+   bars. Click to keep it highlighted. Click again to clear the selection.
 
 To verify a download, compare the output of
 `Get-FileHash .\AI-Activity-windows-x64.zip -Algorithm SHA256` with the release checksum.
 
 ## Read the window
 
-- **Live breakdown** ranks identified chats by private RAM. Select a row to see
-  its recent peak, executable names, process IDs and memory. Click a metric
-  at the top to change the detail graph. Use **Hide titles** to mask chat names
-  and task labels for this session. Process names and IDs stay visible.
-- **Apps** groups the same processes by app, helper or tracked task. Choose
-  **Whole PC** for system history. Switching views does not count tasks twice.
+- **Whole laptop** uses all installed usable RAM and all CPU capacity as the
+  scales. Colors show identified chats and remaining app usage. Gray covers
+  everything else in use, including Windows. The empty end is free capacity.
+  Point at a row or colored segment for its memory size and CPU usage.
+- **AI only** shows how tracked usage divides among chats and apps. A full
+  bar here can be a small fraction of your laptop. Each process contributes
+  to one row. **Hide titles** masks chat names and task labels for this session.
+- **Apps** groups the same processes by app, helper or tracked task. Select
+  a metric for GPU, I/O, CPU or memory history. Choose **Whole PC** for system
+  history, including physical disk throughput.
 - **History** lets you drag the time cursor, use the arrow keys or **Jump to peak**.
   Compare memory then and now, including jobs that have since finished. The
   top strip stays live. Select **Now** to resume following the newest reading.
-- **Local tasks** shows running or queued work reported by a compatible launcher.
+- The **Live** footer shows the oldest waiting task or a running one. **Local
+  tasks** under Apps and History lists jobs reported by a compatible launcher.
   The timer measures time in the current state. AI Activity cannot see a remote
   queue. It never schedules work, changes limits or ends processes.
 
@@ -76,10 +81,15 @@ open `tracking.md` alongside the executables.
 
 | Metric | Measurement |
 | --- | --- |
-| RAM | Private resident memory per process in MiB or GiB. System RAM includes other applications and Windows. |
+| RAM | Private resident memory per process. Live uses decimal MB and GB. Apps and History use binary MiB and GiB. System RAM includes other applications and Windows. |
 | CPU | Share of total logical processor capacity. A single fully occupied core can be well below 100%. |
 | GPU | Busiest engine across adapters for each group. Different rows may peak on different engines, so percentages do not add up. |
 | App I/O | Read and write throughput including file, network and device transfers. PC disk shows physical drive throughput. |
+
+Windows samples system and process counters separately. If tracked usage
+briefly exceeds the system reading, the bar fits the measured proportions
+into the system's used portion. The hover values retain the raw readings.
+Small percentages are rounded for display.
 
 The app uses local Windows performance counters and matches known process names,
 ancestry and task metadata in the current Windows session. Detached workers,

@@ -43,6 +43,7 @@ namespace ActivityHistory
     {
         internal int Pid;
         internal string Name;
+        internal string App;
         internal Usage Usage = new Usage();
     }
 

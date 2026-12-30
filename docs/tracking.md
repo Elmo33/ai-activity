@@ -13,7 +13,7 @@ From PowerShell in the extracted release folder, with Node.js available on PATH,
 .\AITrack.exe "Preview" -- node.exe -e "setTimeout(() => {}, 15000)"
 ```
 
-In the monitor, look for **Preview** in the local task list. Typical usage from
+Open **Apps** and look for **Preview** under **Local tasks**. Typical usage from
 another folder after installation is
 
 ```powershell

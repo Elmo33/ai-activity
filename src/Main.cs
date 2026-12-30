@@ -16,7 +16,7 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("AI Activity")]
 [assembly: AssemblyProduct("AI Activity")]
 [assembly: AssemblyDescription("Local performance history for ChatGPT, Codex and Claude")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
 
 namespace ActivityHistory {
     internal sealed partial class Desktop {
@@ -70,25 +70,32 @@ namespace ActivityHistory {
 
         internal Desktop(Window window,bool dark,bool preview) {
             win=window;
-            paper=Paint(dark?"#1E2228":"#FFFFFF");
-            ink=Paint(dark?"#EDF2F7":"#17252E");
-            muted=Paint(dark?"#B0BDCB":"#566571");
-            rule=Paint(dark?"#383F48":"#DEE4E9");
+            paper=Paint(dark?"#1B1E22":"#FFFFFF");
+            ink=Paint(dark?"#F4F4F3":"#1E282F");
+            muted=Paint(dark?"#B2B9C3":"#596772");
+            rule=Paint(dark?"#33383F":"#E3E7EA");
             accent=Paint(dark?"#64DED0":"#006A61");
             soft=Paint(dark?"#193B3A":"#E6F5F2");
             amber=Paint(dark?"#F5BE66":"#975B00");
-            palette=new[]{Paint(dark?"#54CABC":"#078D80"),Paint(dark?"#80B2FC":"#346CCA"),
-                amber,Paint(dark?"#BDABFF":"#7256B4"),Paint(dark?"#F491AD":"#B53657"),
-                Paint(dark?"#A4CD76":"#4A7826")};
+            palette=new[]{Paint(dark?"#64D4BC":"#148777"),Paint(dark?"#F2B66F":"#C47A24"),
+                Paint(dark?"#DBDC7B":"#969420"),Paint(dark?"#F68965":"#D4592C"),
+                Paint(dark?"#88DFF7":"#169CBC"),Paint(dark?"#B98A76":"#935640")};
             win.Resources["Paper"]=paper;
             win.Resources["Ink"]=ink;
             win.Resources["Dim"]=muted;
             win.Resources["Line"]=rule;
             win.Resources["Accent"]=accent;
-            win.Resources["Base"]=Paint(dark?"#181C21":"#F5F7F9");
+            win.Resources["Base"]=Paint(dark?"#17191C":"#F6F7F8");
+            win.Resources["Track"]=Paint(dark?"#32383F":"#E9EDF0");
             win.Resources["Hover"]=Paint(dark?"#2B4041":"#E4EFEE");
             shades["shared"]=Paint(dark?"#73879A":"#8195A7");
             shades["unassigned"]=Paint(dark?"#AA9BD3":"#8063B0");
+            shades["app:ChatGPT"]=Paint(dark?"#83ABED":"#547CC6");
+            shades["app:Codex"]=Paint(dark?"#B49ADA":"#8866BD");
+            shades["app:Claude"]=Paint(dark?"#ED90AE":"#BF637B");
+            shades["app:Helpers"]=Paint(dark?"#A4CD76":"#4A7826");
+            shades["app:Local tasks"]=Paint(dark?"#68A2AE":"#376875");
+            shades["other"]=Paint(dark?"#747F8B":"#87949F");
 
             string[] names={"Live","Apps","History"};
             for(int i=0;i<names.Length;i++) {
@@ -104,6 +111,7 @@ namespace ActivityHistory {
                 b.Content=n+"m"; b.FontSize=12;
                 ranges.Add(b); Find<StackPanel>("Ranges").Children.Add(b);
             }
+            CreateOverview();
             CreateMeters();
             Find<Border>("Graph").Child=timeline;
             AutomationProperties.SetName(timeline,"History. Use left and right arrows to inspect readings.");
@@ -114,9 +122,16 @@ namespace ActivityHistory {
             };
             Find<Button>("Now").Click+=delegate { inspected=null; Render(); };
             Find<CheckBox>("HideTitles").Click+=delegate {
-                masked=Find<CheckBox>("HideTitles").IsChecked==true; Render();
+                masked=Find<CheckBox>("HideTitles").IsChecked==true;
+                if(view!=0 && series.Length>0) Overview(series.Last());
+                Render();
             };
-            win.SizeChanged+=delegate { Resize(); };
+            ((FrameworkElement)win.Content).SizeChanged+=delegate(object sender,SizeChangedEventArgs e) {
+                // Use the effective window size after Windows' DPI scaling.
+                double zoom=Math.Max(1,Math.Min(2,Math.Min(e.NewSize.Width/1240,e.NewSize.Height/736)));
+                Find<Grid>("Page").LayoutTransform=zoom==1?Transform.Identity:new ScaleTransform(zoom,zoom);
+                Resize(e.NewSize.Height/zoom);
+            };
             win.StateChanged+=delegate { if(win.WindowState!=WindowState.Minimized) Render(); };
             win.Closed+=delegate { closing=true; stopping.Set(); };
             if(!preview) Startup();
@@ -189,15 +204,25 @@ namespace ActivityHistory {
         }
         internal void Switch(int index) {
             view=index; selected=null; inspected=null;
+            var live=index==0?Visibility.Visible:Visibility.Collapsed;
+            var detail=index==0?Visibility.Collapsed:Visibility.Visible;
+            foreach(var name in new[]{"Overview","Scale","LiveFoot"}) Find<FrameworkElement>(name).Visibility=live;
+            foreach(var name in new[]{"MeterPanel","Body","JobsPanel","Status"}) Find<FrameworkElement>(name).Visibility=detail;
+            Grid.SetRow(Find<StackPanel>("Settings"),index==0?3:0);
+            if(index==0) {
+                foreach(string name in new[]{"Rows","Info","Running","Waiting"})
+                    Find<StackPanel>(name).Children.Clear();
+            }
+            Find<ScrollViewer>("LegendScroll").ScrollToHome();
             if(index==2) field=2;
             Find<Border>("ScrubArea").Visibility=index==2?Visibility.Visible:Visibility.Collapsed;
             Find<ScrollViewer>("RowScroll").ScrollToHome();
             Find<ScrollViewer>("InfoScroll").ScrollToHome();
-            Resize(); Render();
+            Render();
         }
-        void Resize() {
-            double height=win.ActualHeight>0?win.ActualHeight:win.Height;
+        void Resize(double height) {
             Find<Border>("ScrubArea").Height=Math.Max(112,Math.Min(290,height*.25));
+            SizeOverview(height);
         }
         internal void Inspect(int i) {
             if(i<0 || i>=series.Length) return;

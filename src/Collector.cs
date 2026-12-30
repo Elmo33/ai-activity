@@ -317,7 +317,7 @@ namespace ActivityHistory
             double cpu, double ram, double io)
         {
             var group = FindGroup(sample, owner);
-            var worker = new Worker { Pid = pid, Name = name };
+            var worker = new Worker { Pid = pid, Name = name, App = owner.App };
             group.Workers.Add(worker);
             var targets = new[] { sample.Total, sample.Apps[owner.App], group.Total, worker.Usage };
             foreach (Usage target in targets) target.Include(cpu, ram, io);
