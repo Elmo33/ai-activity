@@ -1,0 +1,235 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Collections.Generic;
+using System.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Markup;
+using System.Windows.Media;
+using System.Windows.Automation;
+using System.Windows.Threading;
+using Microsoft.Win32;
+
+[assembly: AssemblyTitle("AI Activity")]
+[assembly: AssemblyProduct("AI Activity")]
+[assembly: AssemblyDescription("Local performance history for ChatGPT, Codex and Claude")]
+[assembly: AssemblyVersion("1.0.0.0")]
+
+namespace ActivityHistory {
+    internal sealed partial class Desktop {
+        const string RunPath=@"Software\Microsoft\Windows\CurrentVersion\Run";
+        const string Entry="AI Activity";
+        readonly Window win;
+        readonly History history=new History();
+        readonly ManualResetEvent stopping=new ManualResetEvent(false);
+        readonly Chart timeline=new Chart {Focusable=true,Cursor=System.Windows.Input.Cursors.Cross};
+        readonly Chart[] sparks=new Chart[4];
+        readonly TextBlock[] totals=new TextBlock[4], system=new TextBlock[4];
+        readonly Dictionary<string,Brush> shades=new Dictionary<string,Brush>();
+        readonly Dictionary<string,int> aliases=new Dictionary<string,int>();
+        readonly Brush paper,ink,muted,rule,accent,soft,amber;
+        readonly Brush[] palette;
+        readonly Button[] tabs=new Button[3];
+        readonly List<Button> ranges=new List<Button>();
+        readonly int[] windows={1,5,15};
+        readonly string[] details={
+            "Percent of total CPU capacity",
+            "Busiest GPU engine. Different engines cannot be added.",
+            "Private resident memory of the tracked processes",
+            "App reads and writes include files, devices and network. PC disk shows physical drives."
+        };
+        volatile bool closing;
+        bool masked;
+        int view,field=2,minutes=5;
+        string selected;
+        Frame[] series=new Frame[0];
+        Frame inspected;
+        int nextId;
+
+        internal T Find<T>(string name) where T:class { return (T)win.FindName(name); }
+        TextBlock Text(string name) { return Find<TextBlock>(name); }
+        static Brush Paint(string hex) {
+            var b=new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
+            b.Freeze();
+            return b;
+        }
+        static bool Dark() {
+            try {
+                return Convert.ToInt32(Registry.GetValue(
+                    @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+                    "AppsUseLightTheme",1))==0;
+            } catch { return false; }
+        }
+        internal static Window Shell() {
+            using(var xaml=Assembly.GetExecutingAssembly().GetManifestResourceStream("Shell.xaml"))
+                return (Window)XamlReader.Load(xaml);
+        }
+
+        internal Desktop(Window window,bool dark,bool preview) {
+            win=window;
+            paper=Paint(dark?"#1E2228":"#FFFFFF");
+            ink=Paint(dark?"#EDF2F7":"#17252E");
+            muted=Paint(dark?"#B0BDCB":"#566571");
+            rule=Paint(dark?"#383F48":"#DEE4E9");
+            accent=Paint(dark?"#64DED0":"#006A61");
+            soft=Paint(dark?"#193B3A":"#E6F5F2");
+            amber=Paint(dark?"#F5BE66":"#975B00");
+            palette=new[]{Paint(dark?"#54CABC":"#078D80"),Paint(dark?"#80B2FC":"#346CCA"),
+                amber,Paint(dark?"#BDABFF":"#7256B4"),Paint(dark?"#F491AD":"#B53657"),
+                Paint(dark?"#A4CD76":"#4A7826")};
+            win.Resources["Paper"]=paper;
+            win.Resources["Ink"]=ink;
+            win.Resources["Dim"]=muted;
+            win.Resources["Line"]=rule;
+            win.Resources["Accent"]=accent;
+            win.Resources["Base"]=Paint(dark?"#181C21":"#F5F7F9");
+            win.Resources["Hover"]=Paint(dark?"#2B4041":"#E4EFEE");
+            shades["shared"]=Paint(dark?"#73879A":"#8195A7");
+            shades["unassigned"]=Paint(dark?"#AA9BD3":"#8063B0");
+
+            string[] names={"Live","Apps","History"};
+            for(int i=0;i<names.Length;i++) {
+                int k=i;
+                tabs[i]=Find<Button>(names[i]);
+                tabs[i].Click+=delegate { Switch(k); };
+            }
+            foreach(int n in windows) {
+                int length=n;
+                var b=ButtonFor(n+"m","Last "+n+" minutes",delegate {
+                    minutes=length; inspected=null; Render();
+                });
+                b.Content=n+"m"; b.FontSize=12;
+                ranges.Add(b); Find<StackPanel>("Ranges").Children.Add(b);
+            }
+            CreateMeters();
+            Find<Border>("Graph").Child=timeline;
+            AutomationProperties.SetName(timeline,"History. Use left and right arrows to inspect readings.");
+            timeline.Selected=Inspect;
+            Find<Button>("Jump").Click+=delegate {
+                int index=History.Peak(series,null,field);
+                if(index>=0) Inspect(index);
+            };
+            Find<Button>("Now").Click+=delegate { inspected=null; Render(); };
+            Find<CheckBox>("HideTitles").Click+=delegate {
+                masked=Find<CheckBox>("HideTitles").IsChecked==true; Render();
+            };
+            win.SizeChanged+=delegate { Resize(); };
+            win.StateChanged+=delegate { if(win.WindowState!=WindowState.Minimized) Render(); };
+            win.Closed+=delegate { closing=true; stopping.Set(); };
+            if(!preview) Startup();
+            Switch(0);
+        }
+
+        void Startup() {
+            var box=Find<CheckBox>("Autostart");
+            string cmd="\""+Assembly.GetExecutingAssembly().Location+"\" --minimized";
+            try {
+                object prior=Registry.GetValue(@"HKEY_CURRENT_USER\"+RunPath,Entry,null);
+                box.IsChecked=object.Equals(prior,cmd);
+                if(prior!=null && !object.Equals(prior,cmd)) {
+                    box.IsEnabled=false; box.ToolTip="Another installation owns this entry.";
+                }
+            } catch { box.IsEnabled=false; }
+            box.Click+=delegate {
+                try {
+                    using(var key=Registry.CurrentUser.CreateSubKey(RunPath)) {
+                        var old=key.GetValue(Entry);
+                        if(old!=null && !object.Equals(old,cmd)) throw new IOException();
+                        if(box.IsChecked==true) key.SetValue(Entry,cmd);
+                        else key.DeleteValue(Entry,false);
+                    }
+                } catch {
+                    box.IsChecked=box.IsChecked!=true;
+                    MessageBox.Show(win,"Windows could not change this startup setting.",Entry);
+                }
+            };
+        }
+
+        void Collect() {
+            Collector source=null;
+            var links=new Links();
+            try {
+                do {
+                    Frame next;
+                    try {
+                        if(source==null) source=new Collector();
+                        Snapshot tags;
+                        try { tags=links.Read(); } catch { tags=new Snapshot(); }
+                        next=new Frame(source.Read(tags.Roots),tags.Jobs);
+                    } catch {
+                        if(source!=null) source.Dispose();
+                        source=null; next=new Frame(new Sample(),new List<Job>());
+                    }
+                    if(closing) break;
+                    try {
+                        win.Dispatcher.Invoke(new Action(delegate {
+                            if(!closing) Add(next,true);
+                        }),DispatcherPriority.Background);
+                    } catch(OperationCanceledException) { break; }
+                } while(!stopping.WaitOne(2000));
+            } finally { if(source!=null) source.Dispose(); }
+        }
+
+        internal void Add(Frame frame,bool redraw) {
+            history.Add(frame);
+            foreach(var group in frame.Data.Groups.Values.OrderByDescending(g=>g.Total.Ram)) {
+                if(!group.Linked || aliases.ContainsKey(group.Key)) continue;
+                shades[group.Key]=palette[nextId%palette.Length]; aliases[group.Key]=++nextId;
+            }
+            if(aliases.Count>64) {
+                var inUse=new HashSet<string>(history.Range(15).SelectMany(f=>f.Data.Groups.Keys));
+                foreach(var k in aliases.Keys.Where(k=>!inUse.Contains(k)).ToArray()) {
+                    aliases.Remove(k); shades.Remove(k);
+                }
+            }
+            if(redraw && win.WindowState!=WindowState.Minimized) Render();
+        }
+        internal void Switch(int index) {
+            view=index; selected=null; inspected=null;
+            if(index==2) field=2;
+            Find<Border>("ScrubArea").Visibility=index==2?Visibility.Visible:Visibility.Collapsed;
+            Find<ScrollViewer>("RowScroll").ScrollToHome();
+            Find<ScrollViewer>("InfoScroll").ScrollToHome();
+            Resize(); Render();
+        }
+        void Resize() {
+            double height=win.ActualHeight>0?win.ActualHeight:win.Height;
+            Find<Border>("ScrubArea").Height=Math.Max(112,Math.Min(290,height*.25));
+        }
+        internal void Inspect(int i) {
+            if(i<0 || i>=series.Length) return;
+            inspected=series[i]; Render();
+        }
+
+        [STAThread] static int Main(string[] args) {
+            using(var gate=new Mutex(false,@"Local\AIActivity.Window.v1"))
+            using(var open=new EventWaitHandle(false,EventResetMode.AutoReset,@"Local\AIActivity.Show.v1")) {
+                bool acquired;
+                try { acquired=gate.WaitOne(0); } catch(AbandonedMutexException) { acquired=true; }
+                if(!acquired) { open.Set(); return 0; }
+                try {
+                    var app=new Application();
+                    var window=Shell();
+                    var desktop=new Desktop(window,Dark(),false);
+                    window.WindowState=args.Contains("--minimized") ? WindowState.Minimized : WindowState.Maximized;
+                    var listener=ThreadPool.RegisterWaitForSingleObject(open,delegate(object state,bool timeout) {
+                        if(!desktop.closing) window.Dispatcher.BeginInvoke(new Action(delegate {
+                            if(window.WindowState==WindowState.Minimized) window.WindowState=WindowState.Maximized;
+                            window.Activate();
+                        }));
+                    },null,Timeout.Infinite,false);
+                    new Thread(desktop.Collect) {IsBackground=true,Name="Local counters",Priority=ThreadPriority.BelowNormal}.Start();
+                    int result=app.Run(window);
+                    listener.Unregister(null);
+                    return result;
+                } catch(Exception error) {
+                    MessageBox.Show("Could not start AI Activity. "+error.GetBaseException().Message,Entry);
+                    return 1;
+                } finally { gate.ReleaseMutex(); }
+            }
+        }
+    }
+}
