@@ -15,6 +15,7 @@ namespace ActivityHistory {
             public string Key;
             public Button Button;
             public TextBlock Name;
+            public bool Nested, Primary;
             public Run Title, Source, Transfer;
             public TextBlock[] Values=new TextBlock[3];
             public Button[] Pieces=new Button[3];
@@ -83,7 +84,7 @@ namespace ActivityHistory {
         void Overview(Frame frame) {
             var sample=frame.Data;
             var parts=Breakdown.Create(sample,whole);
-            basis.Text=parts.Any(p=>p.Linked)?"Chats":"Apps and background tools";
+            basis.Text=parts.Any(p=>p.Linked)?"Apps and chats":"Apps and background tools";
             if(resources[0].Track.ColumnDefinitions.Count==0 ||
                 !parts.Select(x=>x.Key).SequenceEqual(legend.Select(x=>x.Key))) BuildLegend(parts);
             var sums=new double[3];
@@ -107,12 +108,15 @@ namespace ActivityHistory {
                 for(int k=0;k<3;k++) {
                     var value=row.Shares[k];
                     if(value>0) sums[k]+=value;
-                    SetStar(resources[k].Track,i,value);
+                    SetStar(resources[k].Track,Grid.GetColumn(row.Pieces[k]),value);
                     row.Pieces[k].ToolTip=detail;
                     AutomationProperties.SetName(row.Pieces[k],resourceNames[k]+", "+row.Title.Text+", "+Percent(value));
                 }
             }
-            for(int k=0;k<3;k++) SetStar(resources[k].Track,parts.Count,1-sums[k]);
+            // In whole-laptop mode the final slice is Other PC activity.
+            // Reserve the column immediately before it for free capacity.
+            int gap=whole?parts.Count-1:parts.Count;
+            for(int k=0;k<3;k++) SetStar(resources[k].Track,gap,1-sums[k]);
             var recent=history.Range(1);
             for(int k=0;k<4;k++) ShowResource(k,sample,recent);
             Highlight();
@@ -138,20 +142,27 @@ namespace ActivityHistory {
                 resources[k].Track.Children.Clear();
                 resources[k].Track.ColumnDefinitions.Clear();
             }
-            bool shared=false;
+            string priorFamily=null;
+            bool hasParent=false;
             foreach(var part in parts) {
                 string key=part.Key;
+                string family=Breakdown.Family(part);
+                bool primary=family!="" && key=="app:"+family;
+                if(family!=priorFamily) hasParent=false;
+                bool nested=hasParent && !primary;
+                if(primary) hasParent=true;
                 Brush hue=Shade(key);
                 var row=new LiveRow {
-                    Key=key, Name=Label("",14,key=="other"?otherLabel:hue,true),
+                    Key=key, Primary=primary, Nested=nested,
+                    Name=Label("",primary?15:nested?13:14,key=="other"?otherLabel:hue,!nested),
                     Title=new Run(), Source=new Run {Foreground=muted,FontSize=12,FontWeight=FontWeights.Normal},
                     Transfer=new Run {Foreground=muted,FontSize=12,FontWeight=FontWeights.Normal}
                 };
                 row.Name.Inlines.Add(row.Title);
                 row.Name.Inlines.Add(row.Source);
                 row.Name.Inlines.Add(row.Transfer);
-                var name=new DockPanel();
-                name.Children.Add(new Border {Background=hue,Width=11,Height=11,CornerRadius=new CornerRadius(3),
+                var name=new DockPanel {Margin=new Thickness(nested?22:0,0,0,0)};
+                name.Children.Add(new Border {Background=hue,Width=nested?9:11,Height=nested?9:11,CornerRadius=new CornerRadius(3),
                     VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,10,0)});
                 name.Children.Add(row.Name);
                 var grid=LegendGrid();
@@ -161,10 +172,12 @@ namespace ActivityHistory {
                     strip.ColumnDefinitions.Add(new ColumnDefinition());
                     var piece=new Button {Style=(Style)win.Resources["SliceButton"],Background=hue};
                     piece.Click+=delegate {SelectRow(row);};
-                    Cell(strip,legend.Count,piece);
+                    Cell(strip,key=="other"?legend.Count+1:legend.Count,piece);
                     row.Pieces[k]=piece;
-                    Right(grid,k+1,row.Values[k]=Label("",12,muted));
+                    Right(grid,k+1,row.Values[k]=Label("",12,primary?ink:muted,primary));
                 }
+                if(nested) Cell(grid,0,new Border {Width=1,Background=rule,HorizontalAlignment=HorizontalAlignment.Left,
+                    Margin=new Thickness(5,0,0,0),IsHitTestVisible=false});
                 FitColumns(grid);
                 var button=ButtonFor("","",delegate {SelectRow(row);});
                 button.HorizontalContentAlignment=HorizontalAlignment.Stretch;
@@ -174,13 +187,9 @@ namespace ActivityHistory {
                 button.MouseEnter+=delegate {hover=key; Highlight();};
                 button.MouseLeave+=delegate {hover=null; Highlight();};
                 row.Button=button;
-                if(!part.Linked && !shared && key!="other" && legend.Count>0) {
-                    var label=Label("Shared apps and background tools",12,muted,true);
-                    label.Margin=new Thickness(10,3,0,1);
-                    panel.Children.Add(new Border {BorderThickness=new Thickness(0,1,0,0),BorderBrush=rule,Child=label});
-                }
-                shared|=!part.Linked;
-                if(key=="other" && legend.Count>0) panel.Children.Add(new Border {Height=1,Background=rule});
+                if(legend.Count>0 && (family!=priorFamily || key=="other"))
+                    panel.Children.Add(new Border {Height=1,Background=rule});
+                priorFamily=family;
                 panel.Children.Add(button);
                 legend.Add(row);
                 if(key==focused) button.Focus();
@@ -201,11 +210,11 @@ namespace ActivityHistory {
                     string value=Percent(row.Shares[k],chosen);
                     if(k==0 && chosen && row.Data.Ram>=0) value=Amount(row.Data.Ram,true)+"  ·  "+value;
                     row.Values[k].Text=value;
-                    row.Values[k].Foreground=active?ink:muted;
+                    row.Values[k].Foreground=active || row.Primary?ink:muted;
                     if(!liveState.Collapsed(k)) label+=", "+resourceNames[k]+" "+value;
                 }
                 row.Button.Background=chosen?soft:Brushes.Transparent;
-                row.Name.FontWeight=active?FontWeights.Bold:FontWeights.SemiBold;
+                row.Name.FontWeight=active?FontWeights.Bold:row.Nested?FontWeights.Normal:FontWeights.SemiBold;
                 AutomationProperties.SetName(row.Button,label);
                 AutomationProperties.SetItemStatus(row.Button,chosen?"Selected":"");
             }

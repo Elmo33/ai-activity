@@ -102,11 +102,22 @@ namespace ActivityHistory {
             Check(((SolidColorBrush)paper).Color==(Color)ColorConverter.ConvertFromString(dark?"#1B1E22":"#F6F7F8"),
                 "Keep a neutral gray page behind the chat colors");
             var rows=ui.Find<StackPanel>("Legend").Children.OfType<Button>().ToList();
+            Check(String.Join(",",rows.Select(r=>(string)r.Tag))==
+                "app:ChatGPT,one,three,app:Codex,app:Claude,two,app:Helpers,other",
+                "Each app immediately precedes its linked chats");
+            Check(((Grid)rows[1].Content).Children[0].TranslatePoint(new Point(),rows[1]).X>
+                  ((Grid)rows[0].Content).Children[0].TranslatePoint(new Point(),rows[0]).X &&
+                  ((Grid)rows[5].Content).Children[0].TranslatePoint(new Point(),rows[5]).X>
+                  ((Grid)rows[4].Content).Children[0].TranslatePoint(new Point(),rows[4]).X,
+                  "Indent the Codex and Claude chats under their respective apps");
+            var expected=dark?new[]{"#35D4A1","#9FA7FF","#E6C5FF","#B58AFF","#F39271","#FFBF98"}:
+                new[]{"#007256","#494FC5","#734D8E","#7043DB","#A74226","#723726"};
             Click(rows.First());
             var surfaces=new[]{paper,(Brush)window.Resources["Hover"],rows.First().Background};
             Click(rows.First());
-            foreach(var surface in surfaces)
-                for(int i=0;i<128;i++) CheckContrast(LiveState.ChatColor(i,dark),surface);
+            foreach(var provider in new[]{null,"Codex","Claude Code"})
+                for(int i=0;i<128;i++)
+                    foreach(var surface in surfaces) CheckContrast(LiveState.ChatColor(i,dark,provider),surface);
             foreach(var id in new[]{"Memory","Cpu","Gpu"}) {
                 var bar=(Grid)ui.Find<Border>(id+"Bar").Child;
                 var leader=ui.Find<TextBlock>(id+"Leader");
@@ -115,6 +126,9 @@ namespace ActivityHistory {
                     var title=(TextBlock)name.Children[1];
                     var swatch=((Border)name.Children[0]).Background;
                     Check(swatch==((Button)bar.Children[i]).Background,"Legend and bar have one fill");
+                    if(i<expected.Length)
+                        Check(((SolidColorBrush)swatch).Color==(Color)ColorConverter.ConvertFromString(expected[i]),
+                            "Fixed app colors and related chat shades");
                     foreach(var surface in surfaces) CheckContrast(title.Foreground,surface);
                     if((string)rows[i].Tag=="other") {
                         Check(swatch is DrawingBrush && swatch.IsFrozen && bar.Background is SolidColorBrush,
@@ -132,6 +146,18 @@ namespace ActivityHistory {
                 Check(scope.Background==window.Resources["Accent"],"Selected scope is filled");
                 CheckContrast(scope.Foreground,scope.Background);
             }
+        }
+
+        static void WholeBar(Grid bar,double used) {
+            var gap=bar.ColumnDefinitions[bar.ColumnDefinitions.Count-2];
+            var right=bar.Children.OfType<Button>().Last();
+            var left=bar.Children.OfType<Button>().First();
+            Check(Math.Abs(gap.ActualWidth/bar.ActualWidth-(1-used))<.003,
+                "Free capacity is the gap before other PC activity");
+            Check(right.Background is DrawingBrush && right.ActualWidth>0 &&
+                Math.Abs(right.TranslatePoint(new Point(right.ActualWidth,0),bar).X-bar.ActualWidth)<1 &&
+                Math.Abs(left.TranslatePoint(new Point(),bar).X)<1,
+                "AI anchored left and PC activity anchored right");
         }
 
         static void DropdownChecks(Desktop ui,Window window,bool dark) {
@@ -212,8 +238,8 @@ namespace ActivityHistory {
                   ui.Find<Border>("MeterPanel").Visibility==Visibility.Collapsed,
                   "Only the live bars should appear at startup");
             ui.Add(new Frame(new Sample(),new List<Job>()),true);
-            Check(ui.Find<TextBlock>("MemoryUsed").Text.Contains("unavailable") &&
-                ui.Find<TextBlock>("CpuFree").Text=="" && summary.Text.Contains("unavailable"),"Missing counters");
+            Check(ui.Find<TextBlock>("MemoryFree").Text.Contains("unavailable") &&
+                ui.Find<TextBlock>("CpuOther").Text=="" && summary.Text.Contains("unavailable"),"Missing counters");
             Click(ui.Find<Button>("AIOnly"));
             Check(list.Children.Count==0 && mem.Children.Count==0,"Clear missing AI data");
             Click(ui.Find<Button>("WholeLaptop"));
@@ -233,16 +259,16 @@ namespace ActivityHistory {
             Check(ui.Find<TextBlock>("MemoryFree").Text.EndsWith(" free") &&
                 ui.Find<TextBlock>("CpuFree").Text.EndsWith(" free"),"Whole laptop by default");
             Draw(window,dark?"live":"live-light",1240,716);
-            Check(Math.Abs(mem.ColumnDefinitions.Last().ActualWidth/mem.ActualWidth-
-                (1-MakeFrame(60).Data.PC.Ram/32358))<.003,"Free space on memory bar");
-            Check(Math.Abs(cpu.ColumnDefinitions.Last().ActualWidth/cpu.ActualWidth-
-                (1-MakeFrame(60).Data.PC.Cpu/100))<.003,"Free space on CPU bar");
+            var now=MakeFrame(60).Data;
+            WholeBar(mem,now.PC.Ram/now.Capacity);
+            WholeBar(cpu,now.PC.Cpu/100);
+            Check(ui.Find<TextBlock>("CpuOther").Text.Contains("17%") &&
+                ui.Find<TextBlock>("MemoryOther").Text.Contains("18.7 GB"),"Right label shows only other activity");
             Check(ui.Find<ScrollViewer>("LegendScroll").ScrollableHeight==0,"Fit laptop screen");
             var gpu=(Grid)ui.Find<Border>("GpuBar").Child;
             var disk=(Grid)ui.Find<Border>("DiskBar").Child;
-            var now=MakeFrame(60).Data;
-            Check(Math.Abs(1-gpu.ColumnDefinitions.Last().ActualWidth/gpu.ActualWidth-now.PC.Gpu/100)<.003 &&
-                Math.Abs(disk.ColumnDefinitions[0].ActualWidth/disk.ActualWidth-now.DiskActive/100)<.003,
+            WholeBar(gpu,now.PC.Gpu/100);
+            Check(Math.Abs(disk.ColumnDefinitions[0].ActualWidth/disk.ActualWidth-now.DiskActive/100)<.003,
                 "Rendered GPU and disk areas match the system readings");
             Check(ui.Find<TextBlock>("GpuLeader").Text=="ChatGPT" &&
                 ui.Find<TextBlock>("CpuLeader").Text=="Fix image uploads" &&
@@ -250,14 +276,14 @@ namespace ActivityHistory {
                 ui.Find<TextBlock>("DiskUsed").Text=="Read  6.3 MB/s","Different leaders, AI total and physical reads");
             ColorChecks(ui,window,dark);
             DropdownChecks(ui,window,dark);
-            Click((Button)gpu.Children[3]);
-            Check(cpu.Children[0].Opacity<.3 && mem.Children[3].Opacity==1,"Select from a visible GPU slice");
-            Click((Button)mem.Children[1]);
-            Check(mem.Children[1].Opacity==1 && cpu.Children[0].Opacity<.3 &&
-                System.Windows.Automation.AutomationProperties.GetName(list.Children.OfType<Button>().ElementAt(1))
+            Click((Button)gpu.Children[0]);
+            Check(cpu.Children[1].Opacity<.3 && mem.Children[0].Opacity==1,"Select from a visible GPU slice");
+            Click((Button)mem.Children[2]);
+            Check(mem.Children[2].Opacity==1 && cpu.Children[0].Opacity<.3 &&
+                System.Windows.Automation.AutomationProperties.GetName(list.Children.OfType<Button>().ElementAt(2))
                     .Contains("84 MB"),"Select tiny owner's exact memory across all bars");
             if(!dark) Draw(window,"selected",1130,700);
-            Click((Button)mem.Children[1]);
+            Click((Button)mem.Children[2]);
             Check(gpu.Children[0].Opacity==1,"Clear the selection by clicking the same owner");
             if(dark) {
                 Draw(window,"large",2560,1358);
@@ -266,12 +292,12 @@ namespace ActivityHistory {
                 Draw(window,"compact",870,534);
                 Check(ui.Find<ScrollViewer>("LegendScroll").ScrollableHeight==0,"Compact layout");
             }
-            var first=list.Children.OfType<Button>().First();
+            var first=list.Children.OfType<Button>().Single(b=>(string)b.Tag=="one");
             Check(first.ToolTip.ToString().Contains("Fix image uploads"),"Chat identity");
             Click(first);
-            Check(mem.Children[0].Opacity==1 && cpu.Children[1].Opacity<.3,"Highlight chat across both bars");
+            Check(mem.Children[1].Opacity==1 && cpu.Children[0].Opacity<.3,"Highlight chat across both bars");
             ui.Add(MakeFrame(61),true);
-            Check(first==list.Children.OfType<Button>().First() && mem.Children[1].Opacity<.3,
+            Check(first==list.Children.OfType<Button>().ElementAt(1) && mem.Children[0].Opacity<.3,
                 "Preserve selection while sampling");
             Click(ui.Find<Button>("DiskToggle"));
             ui.Add(MakeFrame(62),true);
@@ -281,19 +307,22 @@ namespace ActivityHistory {
             Check(ui.Find<TextBlock>("DiskSum").Text=="15% active" &&
                 first.ToolTip.ToString().Contains("App I/O"),"Reopening disk shows current data");
             Click(first);
-            Check(cpu.Children[1].Opacity==1,"Unpin chat");
+            Check(cpu.Children[0].Opacity==1,"Unpin chat");
             var mask=ui.Find<CheckBox>("HideTitles");
             mask.IsChecked=true;
             mask.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(!first.ToolTip.ToString().Contains("uploads") && !summary.Text.Contains("invite") &&
                 !System.Windows.Automation.AutomationProperties.GetName(first).Contains("uploads") &&
-                !((Button)mem.Children[0]).ToolTip.ToString().Contains("uploads") &&
+                !((Button)mem.Children[1]).ToolTip.ToString().Contains("uploads") &&
                 !ui.Find<TextBlock>("ActiveJob").Text.Contains("Database") &&
                 !ui.Find<TextBlock>("MemoryLeader").Text.Contains("uploads"),"Mask job, legend and bar titles");
             Click(ui.Find<Button>("AIOnly"));
             Check(mem.Children.Count==7 && mem.ColumnDefinitions.Last().Width.Value<.00001 &&
-                cpu.ColumnDefinitions.Last().Width.Value<.00001 && ui.Find<TextBlock>("MemoryFree").Text=="",
+                cpu.ColumnDefinitions.Last().Width.Value<.00001 && ui.Find<TextBlock>("MemoryOther").Text=="",
                 "Switch both strips to AI-only shares");
+            Click((Button)mem.Children[5]);
+            Check(cpu.Children[5].Opacity==1 && gpu.Children[1].Opacity<.3,"Select Claude Code in AI only");
+            Click((Button)mem.Children[5]);
             if(!dark) Draw(window,"ai-only",1080,670);
             mask.IsChecked=false;
             mask.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -325,7 +354,7 @@ namespace ActivityHistory {
             ui.Add(new Frame(new Sample {Time=Start.AddSeconds(390),Capacity=16000,PC=new Usage {
                 Count=120,Ram=4500,Cpu=11 }},new List<Job>()),true);
             Click(ui.Find<Button>("AIOnly"));
-            Check(ui.Find<TextBlock>("MemoryUsed").Text=="No AI apps detected" &&
+            Check(ui.Find<TextBlock>("MemoryFree").Text=="No AI apps detected" &&
                 mem.Children.Count==0 && cpu.Children.Count==0,"Idle system clears prior chat");
             Click(ui.Find<Button>("WholeLaptop"));
             ui.Add(new Frame(new Sample {Time=Start.AddSeconds(400)},new List<Job>()),true);

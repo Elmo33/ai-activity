@@ -45,11 +45,11 @@ namespace ActivityHistory {
             internal string Name;
             internal Button Toggle;
             internal Path Chevron;
-            internal TextBlock Engine, Leader, Used, Free, Sum;
-            internal Border Dot, Bar;
+            internal TextBlock Engine, Leader, Middle, End, Sum;
+            internal Border Dot, Bar, OtherDot;
             internal StackPanel Body, Root;
             internal DockPanel Details;
-            internal Grid Track, Underline;
+            internal Grid Track, Underline, Captions;
             internal MinuteTrend Trend;
         }
         readonly ResourceRow[] resources=new ResourceRow[4];
@@ -132,11 +132,20 @@ namespace ActivityHistory {
             r.Underline.Margin=new Thickness(0,2,0,0);
             Cell(r.Underline,0,new Border {Background=accent,CornerRadius=new CornerRadius(1)});
             r.Body.Children.Add(r.Underline);
-            var captions=Split(1,1,1);
+            var captions=r.Captions=Split(1,1,1);
             Cell(captions,0,r.Sum=Named(Label("",12,k==3?drive:accent,true),id+"Sum"));
-            Cell(captions,1,r.Used=Named(Label("",12,muted),id+"Used"));
-            r.Used.TextAlignment=TextAlignment.Center;
-            Right(captions,2,r.Free=Named(Label("",12,muted),id+"Free"));
+            Cell(captions,1,r.Middle=Named(Label("",12,muted),id+(k==3?"Used":"Free")));
+            r.Middle.TextAlignment=TextAlignment.Center;
+            r.End=Named(Label("",12,k==3?muted:otherLabel,k!=3),id+(k==3?"Free":"Other"));
+            if(k==3) Right(captions,2,r.End);
+            else {
+                var other=new DockPanel {HorizontalAlignment=HorizontalAlignment.Right};
+                r.OtherDot=new Border {Width=10,Height=10,Background=Shade("other"),CornerRadius=new CornerRadius(2),
+                    Margin=new Thickness(0,0,5,0),VerticalAlignment=VerticalAlignment.Center,Visibility=Visibility.Collapsed};
+                other.Children.Add(r.OtherDot);
+                other.Children.Add(r.End);
+                Cell(captions,2,other);
+            }
             r.Body.Children.Add(captions);
         }
 
@@ -210,8 +219,8 @@ namespace ActivityHistory {
                 SetStar(r.Track,0,active);
                 SetStar(r.Track,1,active>=0?1-active:1);
                 r.Sum.Text=active>=0?Percent(active)+" active":"Drive activity unavailable";
-                r.Used.Text="Read  "+Speed(s.DiskRead);
-                r.Free.Text="Write  "+Speed(s.DiskWrite);
+                r.Middle.Text="Read  "+Speed(s.DiskRead);
+                r.End.Text="Write  "+Speed(s.DiskWrite);
                 r.Track.ToolTip="Physical drive activity for the busiest drive";
             } else {
                 double cap=k==0?s.Capacity:100;
@@ -238,12 +247,24 @@ namespace ActivityHistory {
                 if(noApps) ai=0;
                 r.Sum.Text=ai>=0 && cap>0 && (!whole || known)?
                     "AI  "+Percent(whole?sum:ai/cap)+(k==0?"  ·  "+Amount(ai):""):"AI  —";
-                r.Used.Text=!whole && noApps?"No AI apps detected":
-                    !known?r.Name+" unavailable":whole?(k==0?Amount(used):Percent(used/cap))+" used":
+                double free=known?Math.Max(0,1-used/cap):0;
+                var other=whole?legend.Last():null;
+                double share=other==null?double.NaN:other.Shares[k];
+                bool showOther=whole && known && share>=0;
+                r.Middle.Text=!whole && noApps?"No AI apps detected":
+                    !known?r.Name+" unavailable":whole?(k==0?Amount(free*cap):Percent(free))+" free":
                     ai==0?"No AI activity":k==2?"Share of GPU use by AI":"Share of "+r.Name+" use by AI";
-                r.Free.Text=whole && known?(k==0?Amount(Math.Max(0,cap-used)):Percent(Math.Max(0,1-used/cap)))+" free":"";
+                r.Middle.ToolTip=whole && known?(k==0?Amount(used):Percent(used/cap))+" used":null;
+                r.OtherDot.Visibility=showOther?Visibility.Visible:Visibility.Collapsed;
+                r.End.Text=showOther?"Other PC activity  "+Percent(share)+(k==0?"  ·  "+Amount(other.Data.Ram):""):"";
+                // Follow the free space without letting labels overlap on narrow windows.
+                double center=showOther?Math.Max(.32,Math.Min(.68,sum+free/2)):.5;
+                double half=showOther?.08:1.0/6;
+                SetStar(r.Captions,0,center-half);
+                SetStar(r.Captions,1,half*2);
+                SetStar(r.Captions,2,1-center-half);
             }
-            AutomationProperties.SetName(r.Track,r.Name+"  "+r.Sum.Text+"  "+r.Used.Text+"  "+r.Free.Text);
+            AutomationProperties.SetName(r.Track,r.Name+"  "+r.Sum.Text+"  "+r.Middle.Text+"  "+r.End.Text);
         }
     }
 }

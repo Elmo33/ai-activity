@@ -79,14 +79,18 @@ namespace ActivityHistory
             Signals();
             foreach (bool dark in new[] { false, true })
             {
-                var colors = new HashSet<Color>();
-                for (int i = 0; i < 128; i++)
+                foreach (var provider in new[] { null, "Codex", "Claude Code" })
                 {
-                    var brush = (SolidColorBrush)LiveState.ChatColor(i, dark);
-                    Check(brush.IsFrozen && colors.Add(brush.Color), "distinct stable chat colors");
+                    var colors = new HashSet<Color>();
+                    for (int i = 0; i < 128; i++)
+                    {
+                        var brush = (SolidColorBrush)LiveState.ChatColor(i, dark, provider);
+                        Check(brush.IsFrozen && colors.Add(brush.Color), "distinct stable chat colors");
+                    }
+                    if (provider == null)
+                        Check(colors.Contains((Color)ColorConverter.ConvertFromString(dark ? "#22E2BA" : "#007566")),
+                            "teal remains available for chats");
                 }
-                Check(colors.Contains((Color)ColorConverter.ConvertFromString(dark ? "#22E2BA" : "#007566")),
-                    "teal remains available for chats");
             }
         }
     }

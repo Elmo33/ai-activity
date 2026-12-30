@@ -16,7 +16,7 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("AI Activity")]
 [assembly: AssemblyProduct("AI Activity")]
 [assembly: AssemblyDescription("Local performance history for ChatGPT, Codex and Claude")]
-[assembly: AssemblyVersion("1.2.1.0")]
+[assembly: AssemblyVersion("1.3.0.0")]
 
 namespace ActivityHistory {
     internal sealed partial class Desktop {
@@ -49,7 +49,7 @@ namespace ActivityHistory {
         string selected;
         Frame[] series=new Frame[0];
         Frame inspected;
-        int nextId;
+        int nextId,nextCodex,nextClaude;
 
         internal T Find<T>(string name) where T:class { return (T)win.FindName(name); }
         TextBlock Text(string name) { return Find<TextBlock>(name); }
@@ -95,9 +95,9 @@ namespace ActivityHistory {
             win.Resources["Hover"]=Paint(dark?"#283A3B":"#EDF5F4");
             shades["shared"]=Paint(dark?"#AAC6DE":"#50627A");
             shades["unassigned"]=Paint(dark?"#C6AEF8":"#7653A5");
-            shades["app:ChatGPT"]=Paint(dark?"#47C6FF":"#0075AD");
+            shades["app:ChatGPT"]=Paint(dark?"#35D4A1":"#007256");
             shades["app:Codex"]=Paint(dark?"#B58AFF":"#7043DB");
-            shades["app:Claude"]=Paint(dark?"#FF70AC":"#BF316D");
+            shades["app:Claude"]=Paint(dark?"#F39271":"#A74226");
             shades["app:Helpers"]=Paint(dark?"#B5F461":"#4A7826");
             shades["app:Local tasks"]=Paint(dark?"#7CDFEC":"#376875");
             shades["other"]=Striped(Paint(dark?"#566FBC":"#6076B5"),Paint(dark?"#182D68":"#091C54"),.32);
@@ -207,7 +207,9 @@ namespace ActivityHistory {
             liveState.Observe(frame);
             foreach(var group in frame.Data.Groups.Values.OrderByDescending(g=>g.Total.Ram)) {
                 if(!group.Linked || aliases.ContainsKey(group.Key)) continue;
-                shades[group.Key]=LiveState.ChatColor(nextId,darkTheme); aliases[group.Key]=++nextId;
+                int shade=group.Provider=="Codex"?nextCodex++:group.Provider=="Claude Code"?nextClaude++:nextId;
+                shades[group.Key]=LiveState.ChatColor(shade,darkTheme,group.Provider);
+                aliases[group.Key]=++nextId;
             }
             if(aliases.Count>64) {
                 var inUse=new HashSet<string>(history.Range(15).SelectMany(f=>f.Data.Groups.Keys));

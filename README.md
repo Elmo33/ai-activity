@@ -24,17 +24,23 @@ drive is, and which local tasks are waiting.
 To verify a download, compare the output of
 `Get-FileHash .\AI-Activity-windows-x64.zip -Algorithm SHA256` with the release checksum.
 
-## Live in version 1.2
+## Live in version 1.3.0
 
-- **Whole laptop** shows memory, CPU and GPU as stacked bars. Each names its
-  biggest AI contributor. Chat and app names match their slices across all
-  three bars. The underline marks the combined AI share. Indigo stripes show
-  other PC activity, including Windows. Plain gray shows free capacity.
+- **Whole laptop** shows memory, CPU and GPU as stacked bars. AI usage grows
+  from the left. Indigo stripes on the right show other PC activity, including
+  Windows. The gray gap is free capacity. Each bar names its biggest AI
+  contributor and underlines the combined AI share.
+- **Apps and chats** lists shared ChatGPT usage first, followed by confirmed
+  Codex chats and shared Codex usage. Shared Claude usage comes next, followed
+  by confirmed Claude Code chats. Helpers and local tasks without a confirmed
+  chat appear separately. All groups stay expanded.
+- **Shared** covers only processes without a confirmed chat. Each process
+  counts once. ChatGPT stays mint green, Codex violet and Claude terracotta.
+  Linked chats use shades of their app's color. Names match their bar slices.
 - **AI only** rescales those three bars to compare tracked usage. Disk activity
   and the one-minute trends still reflect the laptop.
 - **Select a slice or row** to highlight the same owner across bars and see
-  more precise readings and app I/O. Select it again to clear. Shared apps
-  appear separately from identified chats. Each process counts once.
+  more precise readings and app I/O. Select it again to clear.
 - **GPU** stays visible when expanded. After 10 seconds above 90% usage, a
   shortcut to **Apps** appears. A warning flags readings delayed by eight seconds.
 - **Running and waiting** tasks appear together with time spent in each state.

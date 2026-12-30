@@ -14,13 +14,40 @@ namespace ActivityHistory
 
     internal static class Breakdown
     {
+        internal static string Family(Slice row)
+        {
+            // A linked chat belongs to its provider even when the worker is a helper.
+            switch (row.Linked ? row.Provider : row.Key)
+            {
+                case "ChatGPT":
+                case "Codex":
+                case "app:ChatGPT":
+                case "app:Codex": return "ChatGPT";
+                case "Claude":
+                case "Claude Code":
+                case "app:Claude": return "Claude";
+                default: return "";
+            }
+        }
+
+        static int Position(Slice row)
+        {
+            switch (Family(row))
+            {
+                case "ChatGPT":
+                    if (row.Linked) return 1;
+                    return row.Key == "app:ChatGPT" ? 0 : 2;
+                case "Claude": return row.Linked ? 4 : 3;
+                default: return row.Linked ? 5 : 6;
+            }
+        }
+
         internal static List<Slice> Create(Sample sample, bool whole)
         {
             // Use one partition of the process tree. Adding sample.Apps here
             // would count linked workers again under their app names.
             var rows = new List<Slice>();
-            foreach (var group in sample.Groups.Values.Where(g => g.Linked)
-                .OrderBy(g => g.Key, StringComparer.Ordinal))
+            foreach (var group in sample.Groups.Values.Where(g => g.Linked))
             {
                 rows.Add(new Slice {
                     Key = group.Key, Title = group.Title, Provider = group.Provider, Linked = true,
@@ -37,13 +64,16 @@ namespace ActivityHistory
                 var usage = new Usage();
                 foreach (var worker in apps[app])
                     usage.Include(worker.Usage.Cpu, worker.Usage.Ram, worker.Usage.Io, worker.Usage.OnEngine);
-                rows.Add(new Slice {
+                var row = new Slice {
                     Key = "app:" + app, Title = app == "Helpers" ? "Other AI tools" : app,
-                    Provider = app == "Codex" || app == "Claude" ? "Shared" : "",
                     Ram = usage.Ram, Cpu = usage.Cpu, Gpu = usage.OnEngine, Io = usage.Io
-                });
+                };
+                row.Provider = Family(row) == "" ? "" : "Shared";
+                rows.Add(row);
             }
 
+            // Use the same order for every stack and its legend, independent of load.
+            rows = rows.OrderBy(Position).ThenBy(r => r.Key, StringComparer.Ordinal).ToList();
             double ram = rows.Where(r => !double.IsNaN(r.Ram)).Sum(r => r.Ram);
             double cpu = rows.Where(r => !double.IsNaN(r.Cpu)).Sum(r => r.Cpu);
             double gpu = rows.Where(r => !double.IsNaN(r.Gpu)).Sum(r => r.Gpu);

@@ -75,10 +75,31 @@ namespace ActivityHistory
         static readonly string[] Dark = { "#22E2BA", "#FF993C", "#FFE35B", "#FF7865", "#99A4FF", "#DCA18E" };
         static readonly string[] Light = { "#007566", "#B35003", "#8D6700", "#C83316", "#485BD5", "#965548" };
 
-        internal static Brush ChatColor(int id, bool dark)
+        // The first two chats use the most distinct shades. Further chats
+        // vary two channels independently within the same readable color range.
+        static Color ProviderTint(int id, bool dark, bool claude)
+        {
+            if (id < 2)
+            {
+                string hex = claude
+                    ? (dark ? (id == 0 ? "#FFBF98" : "#FFDE9E") : (id == 0 ? "#723726" : "#975700"))
+                    : (dark ? (id == 0 ? "#9FA7FF" : "#E6C5FF") : (id == 0 ? "#494FC5" : "#734D8E"));
+                return (Color)ColorConverter.ConvertFromString(hex);
+            }
+            int x = id % 53 * 29 % 53, y = id % 41 * 17 % 41;
+            if (claude)
+                return dark ? Color.FromRgb(255, (byte)(148+y), (byte)(111+x))
+                            : Color.FromRgb((byte)(120+y), (byte)(49+x/2), (byte)(8+x));
+            return dark ? Color.FromRgb((byte)(158+x), (byte)(157+y), 255)
+                        : Color.FromRgb((byte)(62+x), (byte)(42+y), (byte)(180+y));
+        }
+
+        internal static Brush ChatColor(int id, bool dark, string provider = null)
         {
             Color color;
-            if (id < Dark.Length)
+            if (provider == "Codex" || provider == "Claude Code")
+                color = ProviderTint(id, dark, provider == "Claude Code");
+            else if (id < Dark.Length)
                 color = (Color)ColorConverter.ConvertFromString((dark ? Dark : Light)[id]);
             else
             {
