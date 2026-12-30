@@ -11,10 +11,20 @@ exit codes, cleanup, history, title masking and both UI themes.
 Use synthetic process or session data. Never commit a transcript, local
 settings, real identifiers or a screenshot of a personal desktop.
 
-When changing the UI, inspect `out/live.png`, `out/history.png` and
-`out/apps-small.png`. Exercise the running window at laptop resolution
-and with scaling. Check empty, shared-only and linked tasks. Refresh public
-images only from the synthetic renderer.
+When changing the UI, inspect `out/live.png`, `out/live-light.png`,
+`out/collapsed.png`, `out/shared.png`, `out/ai-only.png`, `out/selected.png`,
+`out/compact.png`, `out/large.png`, `out/history.png` and `out/apps-small.png`.
+Exercise the window at laptop resolution and with scaling. Check empty,
+shared-only and linked tasks. Collapse each resource independently, restart
+and check that the same rows stay closed. Select a slice in both scales.
+Check that Codex chats appear under ChatGPT and Claude Code chats under
+Claude. A chat must stay visible even when its shared app row is absent.
+Confirm each label matches its slice when usage changes. In Whole laptop,
+check that AI starts on the left and other PC activity ends at the right
+edge, with free capacity between them. Check both full and idle readings.
+Confirm the GPU stack uses one engine and the disk row stays drive-wide.
+Use synthetic samples to check delayed readings and sustained GPU load.
+Refresh public images only from the synthetic renderer.
 
 ## Releases
 

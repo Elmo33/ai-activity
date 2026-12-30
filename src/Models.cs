@@ -9,6 +9,8 @@ namespace ActivityHistory
         internal int Count;
         internal double Cpu = double.NaN;
         internal double Gpu = double.NaN;
+        // The system's busiest engine can differ from this group's own peak.
+        internal double OnEngine = double.NaN;
         internal double Ram = double.NaN;
         internal double Io = double.NaN;
 
@@ -30,12 +32,13 @@ namespace ActivityHistory
             return double.IsNaN(current) ? value : current + value;
         }
 
-        internal void Include(double cpu, double ram, double io)
+        internal void Include(double cpu, double ram, double io, double onEngine = double.NaN)
         {
             Count++;
             Cpu = Math.Min(100.0, Add(Cpu, cpu));
             Ram = Add(Ram, ram);
             Io = Add(Io, io);
+            OnEngine = Add(OnEngine, onEngine);
         }
     }
 
@@ -43,6 +46,7 @@ namespace ActivityHistory
     {
         internal int Pid;
         internal string Name;
+        internal string App;
         internal Usage Usage = new Usage();
     }
 
@@ -61,6 +65,11 @@ namespace ActivityHistory
         internal static readonly string[] Names = { "ChatGPT", "Codex", "Claude", "Helpers", "Local tasks" };
         internal DateTime Time = DateTime.Now;
         internal double Capacity = double.NaN;
+        internal string GpuEngine = "";
+        internal string DiskName = "";
+        internal double DiskActive = double.NaN;
+        internal double DiskRead = double.NaN;
+        internal double DiskWrite = double.NaN;
         internal Usage PC = new Usage();
         internal Usage Total = new Usage();
 

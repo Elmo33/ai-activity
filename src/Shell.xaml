@@ -5,6 +5,17 @@
         Foreground="{DynamicResource Ink}" FontFamily="Segoe UI" FontSize="13"
         UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
   <Window.Resources>
+    <Style x:Key="SliceButton" TargetType="Button">
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Focusable" Value="False"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border Background="{TemplateBinding Background}"/>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
     <Style TargetType="Button">
       <Setter Property="Background" Value="Transparent"/>
       <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
@@ -41,33 +52,41 @@
       <Setter Property="FontSize" Value="12"/>
     </Style>
   </Window.Resources>
-  <Grid Background="{DynamicResource Paper}">
+  <Decorator>
+  <Grid Name="Page" Background="{DynamicResource Paper}">
     <Grid.RowDefinitions>
-      <RowDefinition Height="54"/>
-      <RowDefinition Height="106"/>
+      <RowDefinition Height="60"/>
+      <RowDefinition Height="Auto"/>
       <RowDefinition Height="*"/>
-      <RowDefinition Height="87"/>
+      <RowDefinition Height="Auto"/>
     </Grid.RowDefinitions>
     <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1"
-            Background="{DynamicResource Base}" Padding="18,0">
+            Background="{DynamicResource Base}" Padding="26,0">
       <DockPanel>
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
           <Path Stroke="{DynamicResource Accent}" StrokeLineJoin="Round" StrokeThickness="2.1"
                 Data="M0,10 L4,10 7,3 11,17 14,10 19,10" VerticalAlignment="Center" Margin="0,0,9,0"/>
           <TextBlock Text="AI Activity" FontSize="16" FontWeight="SemiBold" Margin="0,0,20,0" VerticalAlignment="Center"/>
-          <Button Name="Live" Content="Live breakdown"/>
+          <Button Name="Live" Content="Live"/>
           <Button Name="Apps" Content="Apps"/>
           <Button Name="History" Content="History"/>
         </StackPanel>
-        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-          <CheckBox Name="HideTitles" Content="Hide titles" ToolTip="Replace chat titles and task labels with generic names in this window"/>
-          <CheckBox Name="Autostart" Content="Start with Windows" ToolTip="Open minimized when you sign in"/>
+        <Border Name="Scale" Padding="3" CornerRadius="9" Background="{DynamicResource Track}"
+                HorizontalAlignment="Right" VerticalAlignment="Center" DockPanel.Dock="Right">
+          <StackPanel Orientation="Horizontal">
+            <Button Name="AIOnly" Content="AI only" Padding="15,7" ToolTip="Compare shares of tracked AI usage"/>
+            <Button Name="WholeLaptop" Content="Whole laptop" Padding="15,7" ToolTip="Compare shares of total laptop capacity"/>
+          </StackPanel>
+        </Border>
+        <StackPanel Name="Health" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+          <TextBlock Name="Delay" FontSize="12" Visibility="Collapsed"/>
+          <Button Name="GpuBusy" FontSize="13" FontWeight="SemiBold" Visibility="Collapsed"/>
         </StackPanel>
-        <TextBlock Name="Status" Text="Connecting…" Margin="8,0" HorizontalAlignment="Right"
+        <TextBlock Name="Status" Text="Connecting…" Margin="8,0,254,0" HorizontalAlignment="Right"
                    VerticalAlignment="Center" Foreground="{DynamicResource Dim}" TextTrimming="CharacterEllipsis" FontSize="12"/>
       </DockPanel>
     </Border>
-    <Border Grid.Row="1" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="6,7">
+    <Border Grid.Row="1" Name="MeterPanel" Height="106" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="6,7">
       <UniformGrid Name="Metrics" Columns="4"/>
     </Border>
     <Grid Grid.Row="2" Name="Body">
@@ -128,7 +147,7 @@
         </Border>
       </Grid>
     </Grid>
-    <Border Grid.Row="3" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Line}" Padding="18,7,18,6">
+    <Border Grid.Row="3" Name="JobsPanel" Height="87" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Line}" Padding="18,7,18,6">
       <Grid>
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width=".7*"/>
@@ -147,5 +166,34 @@
         </Border>
       </Grid>
     </Border>
+    <Grid Grid.Row="2" Name="Overview" Margin="26,7,26,4">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="*"/>
+      </Grid.RowDefinitions>
+      <StackPanel Name="ResourcesPanel"/>
+      <Border Grid.Row="1" Name="LegendHead" Padding="10,4" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1"/>
+      <ScrollViewer Grid.Row="2" Name="LegendScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Name="Legend"/>
+      </ScrollViewer>
+    </Grid>
+    <Border Name="LiveFoot" Grid.Row="3" Background="{DynamicResource Base}" Height="46"
+            BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Line}" Padding="26,0,286,0">
+      <Grid VerticalAlignment="Center">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*"/>
+          <ColumnDefinition Name="RunningColumn" Width="*"/>
+        </Grid.ColumnDefinitions>
+        <TextBlock Name="JobSummary" Text="Connecting…" Foreground="{DynamicResource Dim}"
+                   TextTrimming="CharacterEllipsis" Margin="0,0,12,0"/>
+        <TextBlock Name="ActiveJob" Grid.Column="1" TextTrimming="CharacterEllipsis"/>
+      </Grid>
+    </Border>
+    <StackPanel Name="Settings" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,26,0">
+      <CheckBox Name="HideTitles" Content="Hide titles" ToolTip="Replace chat titles and task labels with generic names in this window"/>
+      <CheckBox Name="Autostart" Content="Start with Windows" ToolTip="Open minimized when you sign in"/>
+    </StackPanel>
   </Grid>
+  </Decorator>
 </Window>

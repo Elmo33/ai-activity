@@ -1,14 +1,14 @@
 # AI Activity
 
 A local Windows monitor for ChatGPT, Codex, Claude and the tasks they start.
-Find out which process is holding memory, what was running during a spike and
-how long a local check has been waiting. Keep using your existing desktop apps.
+See which chats and apps use the most memory, CPU and GPU, how busy your
+drive is, and which local tasks are waiting.
 
 [Download the Windows x64 release](https://github.com/Elmo33/ai-activity/releases/latest) ·
 [Track a command](https://github.com/Elmo33/ai-activity/blob/main/docs/tracking.md) ·
 [MIT license](LICENSE)
 
-![AI Activity showing a sample chat, its local processes and a task queue](docs/live.png)
+![Live memory, CPU, GPU and disk activity with sample chats and shared apps](docs/live.png)
 
 *The screenshots use fictional tasks and measurements rendered by the test suite.*
 
@@ -18,26 +18,47 @@ how long a local check has been waiting. Keep using your existing desktop apps.
    `AI-Activity-windows-x64.zip` and extract the entire folder.
 2. Open **AIActivity.exe**. No admin access, login, package manager or setup wizard is needed.
    The release is unsigned. If local policy restricts unsigned files, use an approved build.
-3. Select **Apps** to see detected processes immediately. Select **Live breakdown**
-   to inspect an identified chat or see what is shared or unassigned.
+3. **Live** opens on **Whole laptop**. Click any resource heading to collapse
+   or reopen that row. The app remembers your choices across restarts.
 
 To verify a download, compare the output of
 `Get-FileHash .\AI-Activity-windows-x64.zip -Algorithm SHA256` with the release checksum.
 
-## Read the window
+## Live in version 1.3.0
 
-- **Live breakdown** ranks identified chats by private RAM. Select a row to see
-  its recent peak, executable names, process IDs and memory. Click a metric
-  at the top to change the detail graph. Use **Hide titles** to mask chat names
-  and task labels for this session. Process names and IDs stay visible.
-- **Apps** groups the same processes by app, helper or tracked task. Choose
-  **Whole PC** for system history. Switching views does not count tasks twice.
+- **Whole laptop** shows memory, CPU and GPU as stacked bars. AI usage grows
+  from the left. Indigo stripes on the right show other PC activity, including
+  Windows. The gray gap is free capacity. Each bar names its biggest AI
+  contributor and underlines the combined AI share.
+- **Apps and chats** lists shared ChatGPT usage first, followed by confirmed
+  Codex chats and shared Codex usage. Shared Claude usage comes next, followed
+  by confirmed Claude Code chats. Helpers and local tasks without a confirmed
+  chat appear separately. All groups stay expanded.
+- **Shared** covers only processes without a confirmed chat. Each process
+  counts once. ChatGPT stays mint green, Codex violet and Claude terracotta.
+  Linked chats use shades of their app's color. Names match their bar slices.
+- **AI only** rescales those three bars to compare tracked usage. Disk activity
+  and the one-minute trends still reflect the laptop.
+- **Select a slice or row** to highlight the same owner across bars and see
+  more precise readings and app I/O. Select it again to clear.
+- **GPU** stays visible when expanded. After 10 seconds above 90% usage, a
+  shortcut to **Apps** appears. A warning flags readings delayed by eight seconds.
+- **Running and waiting** tasks appear together with time spent in each state.
+  Their presence alone cannot tell you which job is blocking another.
+
+![Live with GPU and disk collapsed](docs/collapsed.png)
+
+## Explore a spike
+
+- **Apps** groups the same processes by app, helper or tracked task. Select
+  a metric for GPU, I/O, CPU or memory history. Choose **Whole PC** for system
+  history, including physical disk throughput.
 - **History** lets you drag the time cursor, use the arrow keys or **Jump to peak**.
   Compare memory then and now, including jobs that have since finished. The
   top strip stays live. Select **Now** to resume following the newest reading.
-- **Local tasks** shows running or queued work reported by a compatible launcher.
-  The timer measures time in the current state. AI Activity cannot see a remote
-  queue. It never schedules work, changes limits or ends processes.
+- **Local tasks** under Apps and History lists jobs reported by a compatible
+  launcher. AI Activity cannot see a remote queue. It never schedules work,
+  changes limits or ends processes.
 
 ![History showing the sample peak with the task that was running](docs/history.png)
 
@@ -76,10 +97,16 @@ open `tracking.md` alongside the executables.
 
 | Metric | Measurement |
 | --- | --- |
-| RAM | Private resident memory per process in MiB or GiB. System RAM includes other applications and Windows. |
+| RAM | Private resident memory per process. Live uses decimal MB and GB. Apps and History use binary MiB and GiB. System RAM includes other applications and Windows. |
 | CPU | Share of total logical processor capacity. A single fully occupied core can be well below 100%. |
-| GPU | Busiest engine across adapters for each group. Different rows may peak on different engines, so percentages do not add up. |
-| App I/O | Read and write throughput including file, network and device transfers. PC disk shows physical drive throughput. |
+| GPU | Live compares every slice on the laptop's single busiest GPU engine. Apps and History show each group's own busiest engine. Those readings can come from different engines and cannot be added. |
+| Disk | Live shows the busiest physical drive's active time and read and write speeds in decimal MB/s. These are drive-wide measurements. |
+| App I/O | Includes file, network and device transfers. It cannot establish an individual chat's share of physical disk activity. |
+
+Windows samples system and process counters separately. If tracked usage
+briefly exceeds the system reading, the bar fits the measured proportions
+into the system's used portion. The hover values retain the raw readings.
+Small percentages are rounded for display.
 
 The app uses local Windows performance counters and matches known process names,
 ancestry and task metadata in the current Windows session. Detached workers,
@@ -93,7 +120,8 @@ process information, optional task markers and session metadata, including
 titles from the Codex session index and Claude Code session records. A local
 WMI query checks Codex resume command lines for a literal session ID. It
 keeps the ID and discards the command line. It does not open chat transcripts.
-**Hide titles** affects display only. Do not put secrets in task labels.
+**Hide titles** masks chat names and task labels for this session. Keep secrets
+out of task labels. Windows saves collapsed rows under `HKCU\Software\AI Activity`.
 The optional tracker starts the command you supply. That command has its own
 permissions and network behavior.
 
