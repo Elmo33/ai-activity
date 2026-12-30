@@ -85,8 +85,8 @@ namespace ActivityHistory
                     var brush = (SolidColorBrush)LiveState.ChatColor(i, dark);
                     Check(brush.IsFrozen && colors.Add(brush.Color), "distinct stable chat colors");
                 }
-                Check(colors.Contains((Color)ColorConverter.ConvertFromString(dark ? "#64D4BC" : "#148777")),
-                    "original teal remains available");
+                Check(colors.Contains((Color)ColorConverter.ConvertFromString(dark ? "#22E2BA" : "#007566")),
+                    "teal remains available for chats");
             }
         }
     }

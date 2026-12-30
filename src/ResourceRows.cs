@@ -65,13 +65,15 @@ namespace ActivityHistory {
         static void SetStar(Grid grid,int col,double fraction) {
             grid.ColumnDefinitions[col].Width=new GridLength(fraction>0?fraction:0,GridUnitType.Star);
         }
-        static Brush DiskBrush(Brush fill,Brush track) {
+        static Brush Striped(Brush fill,Brush stripe,double opacity) {
             var group=new DrawingGroup();
             using(var dc=group.Open()) {
                 dc.DrawRectangle(fill,null,new Rect(0,0,10,10));
-                dc.PushOpacity(.23);
-                var pen=new Pen(track,3);
-                dc.DrawLine(pen,new Point(-2,12),new Point(12,-2));
+                dc.PushOpacity(opacity);
+                var pen=new Pen(stripe,3);
+                // Continue both halves of each stripe across the tile edges.
+                dc.DrawLine(pen,new Point(-3,8),new Point(8,-3));
+                dc.DrawLine(pen,new Point(2,13),new Point(13,2));
                 dc.Pop();
             }
             var brush=new DrawingBrush(group) {
@@ -95,13 +97,13 @@ namespace ActivityHistory {
             r.Toggle.Padding=new Thickness(3,0,4,0);
             r.Toggle.HorizontalContentAlignment=HorizontalAlignment.Stretch;
             var head=new DockPanel();
-            r.Chevron=new Path {Stroke=muted,StrokeThickness=1.65,StrokeLineJoin=PenLineJoin.Round,
+            r.Chevron=new Path {Stroke=ink,StrokeThickness=1.65,StrokeLineJoin=PenLineJoin.Round,
                 VerticalAlignment=VerticalAlignment.Center,Width=11,Height=11,Margin=new Thickness(0,0,10,0)};
             head.Children.Add(r.Chevron);
             var name=Label(r.Name,16,ink,true);
             name.Margin=new Thickness(0,0,18,0); head.Children.Add(name);
             var more=r.Details=new DockPanel();
-            var trend=r.Trend=new MinuteTrend(k,muted) {Width=116,Height=19,Margin=new Thickness(10,0,0,0)};
+            var trend=r.Trend=new MinuteTrend(k,accent) {Width=116,Height=19,Margin=new Thickness(10,0,0,0)};
             DockPanel.SetDock(trend,Dock.Right);
             more.Children.Add(trend);
             var minute=Label("1 min",12,muted);
@@ -110,7 +112,7 @@ namespace ActivityHistory {
             more.Children.Add(r.Engine=Label("",12,muted));
             more.Children.Add(r.Dot=new Border {Width=10,Height=10,CornerRadius=new CornerRadius(3),
                 Margin=new Thickness(8,0,7,0),VerticalAlignment=VerticalAlignment.Center});
-            more.Children.Add(r.Leader=Named(Label("",13,ink),id+"Leader"));
+            more.Children.Add(r.Leader=Named(Label("",13,ink,true),id+"Leader"));
             head.Children.Add(more);
             r.Toggle.Content=head;
             r.Root.Children.Add(r.Toggle);
@@ -122,7 +124,7 @@ namespace ActivityHistory {
             if(k==3) {
                 strip.ColumnDefinitions.Add(new ColumnDefinition());
                 strip.ColumnDefinitions.Add(new ColumnDefinition());
-                Cell(strip,0,new Border {Background=DiskBrush(Paint(darkTheme?"#91B7C9":"#3D677E"),strip.Background)});
+                Cell(strip,0,new Border {Background=Striped(drive,strip.Background,.23)});
                 r.Dot.Visibility=Visibility.Collapsed;
             }
             r.Underline=Split(0,1);
@@ -131,7 +133,7 @@ namespace ActivityHistory {
             Cell(r.Underline,0,new Border {Background=accent,CornerRadius=new CornerRadius(1)});
             r.Body.Children.Add(r.Underline);
             var captions=Split(1,1,1);
-            Cell(captions,0,r.Sum=Named(Label("",12,k==3?ink:accent,true),id+"Sum"));
+            Cell(captions,0,r.Sum=Named(Label("",12,k==3?drive:accent,true),id+"Sum"));
             Cell(captions,1,r.Used=Named(Label("",12,muted),id+"Used"));
             r.Used.TextAlignment=TextAlignment.Center;
             Right(captions,2,r.Free=Named(Label("",12,muted),id+"Free"));
@@ -229,7 +231,7 @@ namespace ActivityHistory {
                 string engine=k==2?s.GpuEngine:"";
                 r.Engine.Text=leader==null?engine:(string.IsNullOrEmpty(engine)?"":engine+"  ·  ")+"Largest AI share";
                 r.Dot.Visibility=leader==null?Visibility.Collapsed:Visibility.Visible;
-                r.Dot.Background=leader==null?null:Shade(leader.Key);
+                r.Dot.Background=r.Leader.Foreground=leader==null?ink:Shade(leader.Key);
                 r.Leader.Text=leader==null?"":leader.Title.Text;
                 r.Toggle.ToolTip=(leader==null?"":"Largest AI share   ·   "+leader.Title.Text+Environment.NewLine)+
                     (k==2?"Busiest GPU engine   ·   ":"")+"Collapse "+r.Name;

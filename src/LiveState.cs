@@ -72,8 +72,8 @@ namespace ActivityHistory
             GpuBusy = highSince.HasValue && (frame.Time - highSince.Value).TotalSeconds >= 10;
         }
 
-        static readonly string[] Dark = { "#64D4BC", "#F2B66F", "#DBDC7B", "#F68965", "#88DFF7", "#B98A76" };
-        static readonly string[] Light = { "#148777", "#C47A24", "#969420", "#D4592C", "#169CBC", "#935640" };
+        static readonly string[] Dark = { "#22E2BA", "#FF993C", "#FFE35B", "#FF7865", "#99A4FF", "#DCA18E" };
+        static readonly string[] Light = { "#007566", "#B35003", "#8D6700", "#C83316", "#485BD5", "#965548" };
 
         internal static Brush ChatColor(int id, bool dark)
         {
@@ -95,7 +95,8 @@ namespace ActivityHistory
         static byte Channel(double hue, bool dark)
         {
             double strength = Math.Max(0, Math.Min(1, Math.Abs(hue % 6 - 3) - 1));
-            return (byte)Math.Round(dark ? 110 + 135 * strength : 33 + 132 * strength);
+            // These colors also carry small text on normal, hovered and selected rows.
+            return (byte)Math.Round(dark ? 159 + 86 * strength : 33 + 77 * strength);
         }
     }
 }

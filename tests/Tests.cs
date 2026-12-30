@@ -88,6 +88,52 @@ namespace ActivityHistory {
         }
         static void Click(Button b) { b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); }
 
+        static double Luminance(Brush brush) {
+            var c=((SolidColorBrush)brush).Color;
+            return .2126*c.ScR+.7152*c.ScG+.0722*c.ScB;
+        }
+        static void CheckContrast(Brush text,Brush surface) {
+            double a=Luminance(text), b=Luminance(surface);
+            Check((Math.Max(a,b)+.05)/(Math.Min(a,b)+.05)>=4.5,
+                "Label contrast for "+text+" on "+surface);
+        }
+        static void ColorChecks(Desktop ui,Window window,bool dark) {
+            var paper=ui.Find<Grid>("Page").Background;
+            Check(((SolidColorBrush)paper).Color==(Color)ColorConverter.ConvertFromString(dark?"#1B1E22":"#F6F7F8"),
+                "Keep a neutral gray page behind the chat colors");
+            var rows=ui.Find<StackPanel>("Legend").Children.OfType<Button>().ToList();
+            Click(rows.First());
+            var surfaces=new[]{paper,(Brush)window.Resources["Hover"],rows.First().Background};
+            Click(rows.First());
+            foreach(var surface in surfaces)
+                for(int i=0;i<128;i++) CheckContrast(LiveState.ChatColor(i,dark),surface);
+            foreach(var id in new[]{"Memory","Cpu","Gpu"}) {
+                var bar=(Grid)ui.Find<Border>(id+"Bar").Child;
+                var leader=ui.Find<TextBlock>(id+"Leader");
+                for(int i=0;i<rows.Count;i++) {
+                    var name=(DockPanel)((Grid)rows[i].Content).Children[0];
+                    var title=(TextBlock)name.Children[1];
+                    var swatch=((Border)name.Children[0]).Background;
+                    Check(swatch==((Button)bar.Children[i]).Background,"Legend and bar have one fill");
+                    foreach(var surface in surfaces) CheckContrast(title.Foreground,surface);
+                    if((string)rows[i].Tag=="other") {
+                        Check(swatch is DrawingBrush && swatch.IsFrozen && bar.Background is SolidColorBrush,
+                            "Striped PC activity and plain free capacity");
+                    } else {
+                        Check(title.Foreground==swatch,"Name matches its bars across all resources");
+                        if(title.Text.StartsWith(leader.Text,StringComparison.Ordinal))
+                            Check(leader.Foreground==swatch,"Largest contributor matches its slice");
+                    }
+                }
+            }
+            foreach(var id in new[]{"AIOnly","WholeLaptop"}) {
+                var scope=ui.Find<Button>(id);
+                Click(scope);
+                Check(scope.Background==window.Resources["Accent"],"Selected scope is filled");
+                CheckContrast(scope.Foreground,scope.Background);
+            }
+        }
+
         static void DropdownChecks(Desktop ui,Window window,bool dark) {
             string[] ids={"Memory","Cpu","Gpu","Disk"};
             var legend=ui.Find<StackPanel>("Legend");
@@ -202,6 +248,7 @@ namespace ActivityHistory {
                 ui.Find<TextBlock>("CpuLeader").Text=="Fix image uploads" &&
                 ui.Find<TextBlock>("MemorySum").Text.Contains("AI  20%") &&
                 ui.Find<TextBlock>("DiskUsed").Text=="Read  6.3 MB/s","Different leaders, AI total and physical reads");
+            ColorChecks(ui,window,dark);
             DropdownChecks(ui,window,dark);
             Click((Button)gpu.Children[3]);
             Check(cpu.Children[0].Opacity<.3 && mem.Children[3].Opacity==1,"Select from a visible GPU slice");

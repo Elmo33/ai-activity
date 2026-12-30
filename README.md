@@ -27,8 +27,9 @@ To verify a download, compare the output of
 ## Live in version 1.2
 
 - **Whole laptop** shows memory, CPU and GPU as stacked bars. Each names its
-  biggest AI contributor. The underline marks the combined AI share. Gray
-  shows other activity, including Windows. Empty space shows free capacity.
+  biggest AI contributor. Chat and app names match their slices across all
+  three bars. The underline marks the combined AI share. Indigo stripes show
+  other PC activity, including Windows. Plain gray shows free capacity.
 - **AI only** rescales those three bars to compare tracked usage. Disk activity
   and the one-minute trends still reflect the laptop.
 - **Select a slice or row** to highlight the same owner across bars and see

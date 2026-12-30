@@ -60,8 +60,11 @@ namespace ActivityHistory {
             foreach(string name in new[]{"WholeLaptop","AIOnly"}) {
                 var button=Find<Button>(name);
                 bool active=whole==(name=="WholeLaptop");
-                button.Foreground=active?ink:muted;
-                button.Background=active?paper:Brushes.Transparent;
+                button.Foreground=active?paper:muted;
+                button.Background=active?accent:Brushes.Transparent;
+                // Keep the inverse label on its filled background while hovering.
+                if(active) button.Resources["Hover"]=accent;
+                else button.Resources.Remove("Hover");
                 button.FontWeight=active?FontWeights.SemiBold:FontWeights.Normal;
                 AutomationProperties.SetItemStatus(button,active?"Selected":"");
             }
@@ -140,9 +143,9 @@ namespace ActivityHistory {
                 string key=part.Key;
                 Brush hue=Shade(key);
                 var row=new LiveRow {
-                    Key=key, Name=Label("",14,key=="other"?muted:ink),
-                    Title=new Run(), Source=new Run {Foreground=muted,FontSize=12},
-                    Transfer=new Run {Foreground=muted,FontSize=12}
+                    Key=key, Name=Label("",14,key=="other"?otherLabel:hue,true),
+                    Title=new Run(), Source=new Run {Foreground=muted,FontSize=12,FontWeight=FontWeights.Normal},
+                    Transfer=new Run {Foreground=muted,FontSize=12,FontWeight=FontWeights.Normal}
                 };
                 row.Name.Inlines.Add(row.Title);
                 row.Name.Inlines.Add(row.Source);
@@ -202,7 +205,7 @@ namespace ActivityHistory {
                     if(!liveState.Collapsed(k)) label+=", "+resourceNames[k]+" "+value;
                 }
                 row.Button.Background=chosen?soft:Brushes.Transparent;
-                row.Name.FontWeight=active?FontWeights.SemiBold:FontWeights.Normal;
+                row.Name.FontWeight=active?FontWeights.Bold:FontWeights.SemiBold;
                 AutomationProperties.SetName(row.Button,label);
                 AutomationProperties.SetItemStatus(row.Button,chosen?"Selected":"");
             }

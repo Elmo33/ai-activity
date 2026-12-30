@@ -16,7 +16,7 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("AI Activity")]
 [assembly: AssemblyProduct("AI Activity")]
 [assembly: AssemblyDescription("Local performance history for ChatGPT, Codex and Claude")]
-[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyVersion("1.2.1.0")]
 
 namespace ActivityHistory {
     internal sealed partial class Desktop {
@@ -32,8 +32,8 @@ namespace ActivityHistory {
         readonly TextBlock[] totals=new TextBlock[4], system=new TextBlock[4];
         readonly Dictionary<string,Brush> shades=new Dictionary<string,Brush>();
         readonly Dictionary<string,int> aliases=new Dictionary<string,int>();
-        readonly Brush paper,ink,muted,rule,accent,soft,amber;
-        readonly Brush[] palette;
+        readonly Brush paper,ink,muted,rule,accent,soft,amber,otherLabel,drive;
+        readonly Brush[] meterColors;
         readonly Button[] tabs=new Button[3];
         readonly List<Button> ranges=new List<Button>();
         readonly int[] windows={1,5,15};
@@ -75,32 +75,32 @@ namespace ActivityHistory {
             darkTheme=dark;
             isPreview=preview;
             liveState=new LiveState(!preview);
-            paper=Paint(dark?"#1B1E22":"#FFFFFF");
+            paper=Paint(dark?"#1B1E22":"#F6F7F8");
             ink=Paint(dark?"#F4F4F3":"#1E282F");
             muted=Paint(dark?"#B2B9C3":"#596772");
             rule=Paint(dark?"#33383F":"#E3E7EA");
-            accent=Paint(dark?"#64DED0":"#006A61");
+            accent=Paint(dark?"#60F5D2":"#006A62");
             soft=Paint(dark?"#193B3A":"#E6F5F2");
-            amber=Paint(dark?"#F5BE66":"#975B00");
-            palette=new[]{Paint(dark?"#64D4BC":"#148777"),Paint(dark?"#F2B66F":"#C47A24"),
-                Paint(dark?"#DBDC7B":"#969420"),Paint(dark?"#F68965":"#D4592C"),
-                Paint(dark?"#88DFF7":"#169CBC"),Paint(dark?"#B98A76":"#935640")};
+            amber=Paint(dark?"#FFD173":"#8F4E00");
+            drive=Paint(dark?"#42D8F6":"#087686");
+            otherLabel=Paint(dark?"#ACC1FF":"#3E548B");
+            meterColors=new[]{LiveState.ChatColor(1,dark),LiveState.ChatColor(3,dark),accent,drive};
             win.Resources["Paper"]=paper;
             win.Resources["Ink"]=ink;
             win.Resources["Dim"]=muted;
             win.Resources["Line"]=rule;
             win.Resources["Accent"]=accent;
-            win.Resources["Base"]=Paint(dark?"#17191C":"#F6F7F8");
-            win.Resources["Track"]=Paint(dark?"#32383F":"#E9EDF0");
-            win.Resources["Hover"]=Paint(dark?"#2B4041":"#E4EFEE");
-            shades["shared"]=Paint(dark?"#73879A":"#8195A7");
-            shades["unassigned"]=Paint(dark?"#AA9BD3":"#8063B0");
-            shades["app:ChatGPT"]=Paint(dark?"#83ABED":"#547CC6");
-            shades["app:Codex"]=Paint(dark?"#B49ADA":"#8866BD");
-            shades["app:Claude"]=Paint(dark?"#ED90AE":"#BF637B");
-            shades["app:Helpers"]=Paint(dark?"#A4CD76":"#4A7826");
-            shades["app:Local tasks"]=Paint(dark?"#68A2AE":"#376875");
-            shades["other"]=Paint(dark?"#747F8B":"#87949F");
+            win.Resources["Base"]=Paint(dark?"#17191C":"#EFF1F3");
+            win.Resources["Track"]=Paint(dark?"#32383F":"#DFE3E7");
+            win.Resources["Hover"]=Paint(dark?"#283A3B":"#EDF5F4");
+            shades["shared"]=Paint(dark?"#AAC6DE":"#50627A");
+            shades["unassigned"]=Paint(dark?"#C6AEF8":"#7653A5");
+            shades["app:ChatGPT"]=Paint(dark?"#47C6FF":"#0075AD");
+            shades["app:Codex"]=Paint(dark?"#B58AFF":"#7043DB");
+            shades["app:Claude"]=Paint(dark?"#FF70AC":"#BF316D");
+            shades["app:Helpers"]=Paint(dark?"#B5F461":"#4A7826");
+            shades["app:Local tasks"]=Paint(dark?"#7CDFEC":"#376875");
+            shades["other"]=Striped(Paint(dark?"#566FBC":"#6076B5"),Paint(dark?"#182D68":"#091C54"),.32);
 
             string[] names={"Live","Apps","History"};
             for(int i=0;i<names.Length;i++) {

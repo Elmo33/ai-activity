@@ -58,7 +58,6 @@ namespace ActivityHistory {
             }
         }
         void ShowMeters(Frame last) {
-            Brush[] colors={palette[1],palette[3],palette[0],amber};
             for(int i=0;i<4;i++) {
                 string v=Format.Value(last.Data.Total.At(i),i);
                 totals[i].Text=v;
@@ -66,7 +65,7 @@ namespace ActivityHistory {
                 totals[i].Foreground=i==field?accent:ink;
                 system[i].Text=i==2?Format.Size(last.Data.Capacity-last.Data.PC.Ram)+" available on PC":
                     (i==3?"PC disk  ·  ":"Whole PC  ·  ")+Format.Value(last.Data.PC.At(i),i);
-                sparks[i].Plot(series,i,null,colors[i],rule);
+                sparks[i].Plot(series,i,null,meterColors[i],rule);
             }
         }
 
@@ -154,7 +153,7 @@ namespace ActivityHistory {
                 b.HorizontalContentAlignment=HorizontalAlignment.Stretch;
                 Mark(b,selected==k);
                 var row=Split(1.5,.75,.75,.95,1);
-                Cell(row,0,Label(name+(k=="pc"?"":"  ("+usage.Count+")"),13,selected==k?accent:ink,true));
+                Cell(row,0,Label(name+(k=="pc"?"":"  ("+usage.Count+")"),13,k=="pc"?ink:Shade("app:"+k),true));
                 for(int j=0;j<4;j++) Right(row,j+1,Label(Format.Value(usage.At(j),j).Replace(" MiB/s",""),13,ink));
                 b.Content=row; rows.Children.Add(b);
             }
@@ -189,7 +188,7 @@ namespace ActivityHistory {
                 var name=new DockPanel();
                 name.Children.Add(new Border {Background=Shade(g.Key),Width=9,Height=9,CornerRadius=new CornerRadius(3),
                     Margin=new Thickness(0,0,9,0),VerticalAlignment=VerticalAlignment.Center});
-                name.Children.Add(Label(title,13,ink,true));
+                name.Children.Add(Label(title,13,Shade(g.Key),true));
                 Cell(row,0,name);
                 Right(row,1,Label(Format.Size(reading.Ram),13,accent,true));
                 Right(row,2,Label(Format.Value(reading.Cpu,0),13,ink));
@@ -210,7 +209,7 @@ namespace ActivityHistory {
             AddText(info,measure+pct,12,muted);
             AddText(info,Format.Value(v,field),25,ink,true);
             var graph=new Chart {Height=Math.Min(180,Math.Max(76,Find<Grid>("Page").ActualHeight*.15))};
-            graph.Plot(series,field,key,key==null?accent:Shade(key),rule);
+            graph.Plot(series,field,key,key==null || key=="pc"?accent:Shade("app:"+key),rule);
             info.Children.Add(graph);
             Pair(info,series[0].Time.ToString("HH:mm:ss")+"  –  "+f.Time.ToString("HH:mm:ss"),
                 "Peak "+(peak<0?"—":Format.Value(series[peak].Read(key).At(field),field)),muted);
@@ -238,7 +237,7 @@ namespace ActivityHistory {
             var largest=groups.FirstOrDefault(g=>g.Linked);
             if(largest!=null) {
                 AddText(info,"Largest chat at "+when,12,muted);
-                Pair(info,Title(largest),Format.Size(largest.Total.Ram),ink);
+                Pair(info,Title(largest),Format.Size(largest.Total.Ram),Shade(largest.Key));
             }
         }
         void Queue(Frame f) {
