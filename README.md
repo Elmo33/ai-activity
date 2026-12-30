@@ -1,16 +1,16 @@
 # AI Activity
 
-A local Windows monitor for ChatGPT, Codex, Claude and the tasks they start.
-See which chats and apps use the most memory, CPU and GPU, how busy your
-drive is, and which local tasks are waiting.
+AI Activity is a local task manager for ChatGPT, OpenAI Codex and Claude Code on Windows.
+See which apps and linked chats use the most RAM, CPU and GPU. Check disk activity
+across your PC and see which local tasks are waiting.
 
 [Download the Windows x64 release](https://github.com/Elmo33/ai-activity/releases/latest) ·
 [Track a command](https://github.com/Elmo33/ai-activity/blob/main/docs/tracking.md) ·
 [MIT license](LICENSE)
 
-![Live memory, CPU, GPU and disk activity with sample chats and shared apps](docs/live.png)
+![Selecting a memory slice highlights the Codex Android build. Jump to peak shows it used 7.42 GiB of RAM.](docs/demo.gif)
 
-*The screenshots use fictional tasks and measurements rendered by the test suite.*
+*15-second demo. All chats and readings shown here are fictional. [View a still image](docs/live.png).*
 
 ## Start in under a minute
 
