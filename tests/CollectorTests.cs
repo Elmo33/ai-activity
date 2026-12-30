@@ -108,7 +108,8 @@ namespace ActivityHistory
             Check(sample.Groups["chat1"].Total.Io == 3 && sample.Groups["chat1"].Workers.Count == 2,
                 "workers in one chat aggregate together");
             Collector.Graphics(sample, targets, new Dictionary<string, double>());
-            Check(double.IsNaN(sample.PC.Gpu) && double.IsNaN(sample.Total.Gpu), "unavailable GPU");
+            Check(double.IsNaN(sample.PC.Gpu) && double.IsNaN(sample.Total.Gpu) &&
+                double.IsNaN(sample.PC.OnEngine) && double.IsNaN(sample.Total.OnEngine), "unavailable GPU");
             Collector.Graphics(sample, targets, new Dictionary<string, double>
             {
                 { "pid_1_luid_0_phys_0_eng_0_engtype_3D", 12 },
@@ -125,6 +126,66 @@ namespace ActivityHistory
             var chat = sample.Groups["chat1"];
             Check(chat.Total.Gpu == 25 && chat.Workers[0].Usage.Gpu == 15 &&
                 chat.Workers[1].Usage.Gpu == 25, "GPU use per chat and process");
+            Check(sample.GpuEngine == "Video" && sample.PC.OnEngine == 45 && sample.Total.OnEngine == 25 &&
+                chat.Total.OnEngine == 25 && chat.Workers[0].Usage.OnEngine == 0 &&
+                chat.Workers[1].Usage.OnEngine == 25 && sample.Apps["ChatGPT"].OnEngine == 0,
+                "one system engine across chats, adapters and workers");
+        }
+
+        static void GraphicsBounds()
+        {
+            var sample = new Sample();
+            var owner = new Collector.Owner { App = "Claude" };
+            var targets = new Dictionary<int, Usage[]>
+            {
+                { 1, Collector.Record(sample, owner, 1, "Claude", 1, 200, 1) }
+            };
+            Collector.Graphics(sample, targets, new Dictionary<string, double>
+            {
+                { "pid_1_luid_0_phys_0_eng_0_engtype_3D", 90 },
+                { "pid_2_luid_0_phys_0_eng_0_engtype_3D", 30 },
+                { "pid_1_luid_0_phys_0_eng_1_engtype_Video", 100 }
+            });
+            Check(sample.GpuEngine == "3D" && sample.PC.OnEngine == 100 && sample.Total.OnEngine == 75 &&
+                sample.Total.Gpu == 100, "proportional cap preserves other PC usage and original group peak");
+
+            var idle = new Sample();
+            targets[1] = Collector.Record(idle, owner, 1, "Claude", 0, 100, 0);
+            Collector.Graphics(idle, targets, new Dictionary<string, double>
+            {
+                { "pid_1_luid_0_phys_0_eng_1_engtype_Copy", 0 },
+                { "pid_1_luid_0_phys_0_eng_0_engtype_3D", 0 }
+            });
+            Check(idle.PC.OnEngine == 0 && idle.Total.OnEngine == 0 && idle.GpuEngine == "3D",
+                "idle counters differ from missing counters and resolve ties consistently");
+        }
+
+        static void Drives()
+        {
+            var sample = new Sample();
+            sample.PC.Io = 30;
+            var total = new Dictionary<string, double> { { "_Total", 0 } };
+            Collector.Disk(sample, total, total, total);
+            Check(double.IsNaN(sample.DiskActive) && double.IsNaN(sample.DiskRead) &&
+                double.IsNaN(sample.DiskWrite) && sample.DiskName == "", "aggregate cannot identify a drive");
+            Collector.Disk(sample, new Dictionary<string, double> {
+                { "_Total", 0 }, { "0 C:", 80 }, { "1 d:", 24 }, { "2", double.NaN }
+            }, new Dictionary<string, double> {
+                { "0 C:", 20 * 1048576 }, { "1 d:", 3.5 * 1048576 }
+            }, new Dictionary<string, double> {
+                { "0 C:", 2 * 1048576 }, { "1 d:", 4.5 * 1048576 }
+            });
+            Check(sample.DiskName == "D:" && sample.DiskActive == 76 && sample.DiskRead == 3.5 &&
+                sample.DiskWrite == 4.5 && sample.PC.Io == 30, "rates follow busiest drive, PC throughput stays separate");
+            sample = new Sample();
+            Collector.Disk(sample, new Dictionary<string, double> {
+                { "0 C: E:", 100.1 }, { "1", 100 }, { "unknown", 0 }
+            }, new Dictionary<string, double> { { "0 C: E:", 0 } }, total);
+            Check(sample.DiskName == "Disk 0" && sample.DiskActive == 0 && sample.DiskRead == 0 &&
+                double.IsNaN(sample.DiskWrite), "multi-volume disk, clamped idle time and missing write counter");
+            sample = new Sample();
+            Collector.Disk(sample, new Dictionary<string, double> { { "2 private-folder", 0 } }, total, total);
+            Check(sample.DiskName == "Disk 2" && sample.DiskActive == 100, "suppress names and paths");
         }
 
         internal static void Run()
@@ -132,6 +193,8 @@ namespace ActivityHistory
             Ownership();
             Identity();
             Counters();
+            GraphicsBounds();
+            Drives();
         }
     }
 }

@@ -16,13 +16,15 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("AI Activity")]
 [assembly: AssemblyProduct("AI Activity")]
 [assembly: AssemblyDescription("Local performance history for ChatGPT, Codex and Claude")]
-[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
 
 namespace ActivityHistory {
     internal sealed partial class Desktop {
         const string RunPath=@"Software\Microsoft\Windows\CurrentVersion\Run";
         const string Entry="AI Activity";
         readonly Window win;
+        readonly LiveState liveState;
+        readonly bool darkTheme, isPreview;
         readonly History history=new History();
         readonly ManualResetEvent stopping=new ManualResetEvent(false);
         readonly Chart timeline=new Chart {Focusable=true,Cursor=System.Windows.Input.Cursors.Cross};
@@ -70,6 +72,9 @@ namespace ActivityHistory {
 
         internal Desktop(Window window,bool dark,bool preview) {
             win=window;
+            darkTheme=dark;
+            isPreview=preview;
+            liveState=new LiveState(!preview);
             paper=Paint(dark?"#1B1E22":"#FFFFFF");
             ink=Paint(dark?"#F4F4F3":"#1E282F");
             muted=Paint(dark?"#B2B9C3":"#596772");
@@ -134,7 +139,16 @@ namespace ActivityHistory {
             };
             win.StateChanged+=delegate { if(win.WindowState!=WindowState.Minimized) Render(); };
             win.Closed+=delegate { closing=true; stopping.Set(); };
-            if(!preview) Startup();
+            if(!preview) {
+                Startup();
+                // A blocked sampler cannot report its own delay.
+                var watchdog=new DispatcherTimer {Interval=TimeSpan.FromSeconds(2)};
+                watchdog.Tick+=delegate {
+                    if(view==0 && win.WindowState!=WindowState.Minimized) ShowHealth(DateTime.Now);
+                };
+                win.Closed+=delegate {watchdog.Stop();};
+                watchdog.Start();
+            }
             Switch(0);
         }
 
@@ -190,9 +204,10 @@ namespace ActivityHistory {
 
         internal void Add(Frame frame,bool redraw) {
             history.Add(frame);
+            liveState.Observe(frame);
             foreach(var group in frame.Data.Groups.Values.OrderByDescending(g=>g.Total.Ram)) {
                 if(!group.Linked || aliases.ContainsKey(group.Key)) continue;
-                shades[group.Key]=palette[nextId%palette.Length]; aliases[group.Key]=++nextId;
+                shades[group.Key]=LiveState.ChatColor(nextId,darkTheme); aliases[group.Key]=++nextId;
             }
             if(aliases.Count>64) {
                 var inUse=new HashSet<string>(history.Range(15).SelectMany(f=>f.Data.Groups.Keys));
@@ -206,7 +221,7 @@ namespace ActivityHistory {
             view=index; selected=null; inspected=null;
             var live=index==0?Visibility.Visible:Visibility.Collapsed;
             var detail=index==0?Visibility.Collapsed:Visibility.Visible;
-            foreach(var name in new[]{"Overview","Scale","LiveFoot"}) Find<FrameworkElement>(name).Visibility=live;
+            foreach(var name in new[]{"Overview","Scale","LiveFoot","Health"}) Find<FrameworkElement>(name).Visibility=live;
             foreach(var name in new[]{"MeterPanel","Body","JobsPanel","Status"}) Find<FrameworkElement>(name).Visibility=detail;
             Grid.SetRow(Find<StackPanel>("Settings"),index==0?3:0);
             if(index==0) {
@@ -221,6 +236,8 @@ namespace ActivityHistory {
             Render();
         }
         void Resize(double height) {
+            Find<Grid>("Page").RowDefinitions[0].Height=new GridLength(height<610?46:56);
+            Find<Border>("LiveFoot").Height=height<610?38:46;
             Find<Border>("ScrubArea").Height=Math.Max(112,Math.Min(290,height*.25));
             SizeOverview(height);
         }

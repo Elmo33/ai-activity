@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 
 namespace ActivityHistory
 {
@@ -15,6 +17,7 @@ namespace ActivityHistory
         const uint MoreData = 0x800007d2;
         readonly int monitor, session, cores;
         IntPtr query, ids, parents, ages, cpu, ram, io, engines, pcCpu, pcDisk;
+        IntPtr diskIdle, diskRead, diskWrite;
         bool primed;
 
         [StructLayout(LayoutKind.Sequential)]
@@ -87,6 +90,9 @@ namespace ActivityHistory
             engines = Add(@"\GPU Engine(*)\Utilization Percentage");
             pcCpu = Add(@"\Processor(_Total)\% Processor Time");
             pcDisk = Add(@"\PhysicalDisk(_Total)\Disk Bytes/sec");
+            diskIdle = Add(@"\PhysicalDisk(*)\% Idle Time");
+            diskRead = Add(@"\PhysicalDisk(*)\Disk Read Bytes/sec");
+            diskWrite = Add(@"\PhysicalDisk(*)\Disk Write Bytes/sec");
         }
 
         IntPtr Add(string path)
@@ -330,37 +336,89 @@ namespace ActivityHistory
             return map.TryGetValue(name, out value) ? value : double.NaN;
         }
 
+        // A physical drive may have several volumes or no drive letter.
+        // Only show a letter for a single volume. Never show a mount path.
+        static string DiskLabel(string instance)
+        {
+            string[] parts = instance.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            uint number;
+            if (parts.Length == 0 || !uint.TryParse(parts[0], NumberStyles.None,
+                CultureInfo.InvariantCulture, out number)) return null;
+            if (parts.Length == 2 && Regex.IsMatch(parts[1], @"\A[A-Za-z]:\z"))
+                return parts[1].ToUpperInvariant();
+            return "Disk " + number.ToString(CultureInfo.InvariantCulture);
+        }
+
+        internal static void Disk(Sample sample, Dictionary<string, double> idle,
+            Dictionary<string, double> read, Dictionary<string, double> write)
+        {
+            string best = null;
+            foreach (var pair in idle)
+            {
+                string label = DiskLabel(pair.Key);
+                if (label == null || !(pair.Value >= 0) || double.IsInfinity(pair.Value)) continue;
+                double active = Math.Max(0, 100 - pair.Value);
+                if (best != null && (active < sample.DiskActive ||
+                    (active == sample.DiskActive && string.CompareOrdinal(pair.Key, best) >= 0))) continue;
+                best = pair.Key;
+                sample.DiskName = label;
+                sample.DiskActive = active;
+            }
+            if (best == null) return;
+            sample.DiskRead = Lookup(read, best) / MiB;
+            sample.DiskWrite = Lookup(write, best) / MiB;
+        }
+
         // Sum work sharing the same GPU engine, then choose the busiest engine.
         // Taking max per PID or summing percentages across engines distorts totals.
         internal static void Graphics(Sample sample, Dictionary<int, Usage[]> targets,
             Dictionary<string, double> data)
         {
             var totals = new Dictionary<Usage, Dictionary<string, double>>();
+            double peak = 0;
+            string busiest = null;
             foreach (var entry in data)
             {
                 string key = entry.Key;
                 if (!key.StartsWith("pid_", StringComparison.OrdinalIgnoreCase)) continue;
                 int end = key.IndexOf('_', 4), pid;
                 int type = key.IndexOf("_engtype_", StringComparison.OrdinalIgnoreCase);
-                if (end < 5 || type <= end || !int.TryParse(key.Substring(4, end - 4), out pid)) continue;
-                if (double.IsNaN(sample.PC.Gpu)) sample.PC.Gpu = 0;
-                if (entry.Value <= 0) continue;
-
+                if (end < 5 || type <= end || !int.TryParse(key.Substring(4, end - 4), out pid) ||
+                    pid < 0 || !(entry.Value >= 0) || double.IsInfinity(entry.Value)) continue;
                 string engine = key.Substring(end, type - end);
-                Accumulate(totals, sample.PC, engine, entry.Value);
+                double load = entry.Value > 0 ? Accumulate(totals, sample.PC, engine, entry.Value) : 0;
+                if (load > peak || (load == peak && (busiest == null || string.CompareOrdinal(engine, busiest) < 0)))
+                {
+                    busiest = engine;
+                    peak = load;
+                    string kind = key.Substring(type + "_engtype_".Length);
+                    sample.GpuEngine = Regex.IsMatch(kind, @"\A[A-Za-z0-9][A-Za-z0-9 _.-]{0,23}\z")
+                        ? kind.Replace('_', ' ') : "";
+                }
+                if (entry.Value == 0) continue;
                 Usage[] destinations;
                 if (targets.TryGetValue(pid, out destinations))
                     foreach (Usage target in destinations)
                         Accumulate(totals, target, engine, entry.Value);
             }
 
-            if (double.IsNaN(sample.PC.Gpu)) return;
+            if (busiest == null) return;
+            sample.PC.Gpu = sample.PC.OnEngine = Math.Min(100, peak);
+            // Scale all contributors together if independent process counters
+            // overshoot 100%, including the untracked portion of this engine.
+            double scale = peak > 100 ? 100 / peak : 1;
             foreach (var destinations in targets.Values)
                 foreach (Usage usage in destinations)
+                {
                     if (double.IsNaN(usage.Gpu)) usage.Gpu = 0;
+                    Dictionary<string, double> bins;
+                    double contribution;
+                    usage.OnEngine = totals.TryGetValue(usage, out bins) && bins.TryGetValue(busiest, out contribution)
+                        ? contribution * scale : 0;
+                }
         }
 
-        static void Accumulate(Dictionary<Usage, Dictionary<string, double>> totals,
+        static double Accumulate(Dictionary<Usage, Dictionary<string, double>> totals,
             Usage usage, string engine, double value)
         {
             Dictionary<string, double> bins;
@@ -371,6 +429,7 @@ namespace ActivityHistory
             bins[engine] = prior + value;
             if (double.IsNaN(usage.Gpu) || usage.Gpu < bins[engine])
                 usage.Gpu = Math.Min(100.0, bins[engine]);
+            return bins[engine];
         }
 
         internal Sample Read(Dictionary<int, Attribution> links)
@@ -394,6 +453,7 @@ namespace ActivityHistory
             {
                 sample.PC.Cpu = Math.Min(100.0, Single(pcCpu));
                 sample.PC.Io = Single(pcDisk) / MiB;
+                Disk(sample, Values(diskIdle), Values(diskRead), Values(diskWrite));
             }
             var parentIds = Values(parents);
             var lifetime = Values(ages);

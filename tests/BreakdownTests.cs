@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 
 namespace ActivityHistory
@@ -23,8 +24,40 @@ namespace ActivityHistory
             Collector.Record(s, owner, s.Total.Count + 1, "worker", cpu, ram, 0);
         }
 
+        static void EngineAndIo()
+        {
+            var sample = new Sample();
+            var shared = new Collector.Owner { App = "Codex" };
+            var linked = new Collector.Owner { App = "Codex", Link = new Attribution { Key = "task" } };
+            var targets = new Dictionary<int, Usage[]> {
+                { 1, Collector.Record(sample, linked, 1, "codex", 0, 100, 8) },
+                { 2, Collector.Record(sample, shared, 2, "codex", 0, 100, 2) },
+                { 3, Collector.Record(sample, shared, 3, "codex", 0, 100, 3) }
+            };
+            sample.PC.Io = 10;
+            var missing = Breakdown.Create(sample, true);
+            Check(missing.All(r => double.IsNaN(r.Gpu) && double.IsNaN(r.GpuShare)),
+                "unknown engine counters stay unknown");
+            Collector.Graphics(sample, targets, new Dictionary<string, double> {
+                { "pid_1_luid_0_phys_0_eng_0_engtype_3D", 10 },
+                { "pid_2_luid_0_phys_0_eng_0_engtype_3D", 30 },
+                { "pid_3_luid_0_phys_0_eng_0_engtype_3D", 10 },
+                { "pid_4_luid_0_phys_0_eng_0_engtype_3D", 30 },
+                { "pid_1_luid_0_phys_0_eng_1_engtype_Copy", 65 }
+            });
+            var pc = Breakdown.Create(sample, true);
+            Check(pc.Count == 3 && pc[0].Gpu == 10 && pc[1].Gpu == 40 && pc[2].Gpu == 30 &&
+                Near(pc.Sum(r => r.GpuShare), .8), "one GPU engine without overlap");
+            Check(pc[0].Io == 8 && pc[1].Io == 5 && double.IsNaN(pc[2].Io),
+                "app I/O is never subtracted from physical disk throughput");
+            var ai = Breakdown.Create(sample, false);
+            Check(ai.Count == 2 && Near(ai[0].GpuShare, .2) && Near(ai[1].GpuShare, .8),
+                "AI shares use contributions to the system engine, not independent peaks");
+        }
+
         internal static void Run()
         {
+            EngineAndIo();
             var s = new Sample { Capacity = 10000 };
             s.PC.Ram = 6500;
             s.PC.Cpu = 75;

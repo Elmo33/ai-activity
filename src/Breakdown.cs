@@ -8,8 +8,8 @@ namespace ActivityHistory
     {
         internal string Key, Title, Provider;
         internal bool Linked;
-        internal double Ram, Cpu;
-        internal double RamShare, CpuShare;
+        internal double Ram, Cpu, Gpu, Io;
+        internal double RamShare, CpuShare, GpuShare;
     }
 
     internal static class Breakdown
@@ -24,7 +24,8 @@ namespace ActivityHistory
             {
                 rows.Add(new Slice {
                     Key = group.Key, Title = group.Title, Provider = group.Provider, Linked = true,
-                    Ram = group.Total.Ram, Cpu = group.Total.Cpu
+                    Ram = group.Total.Ram, Cpu = group.Total.Cpu,
+                    Gpu = group.Total.OnEngine, Io = group.Total.Io
                 });
             }
 
@@ -35,22 +36,26 @@ namespace ActivityHistory
                 if (!apps.Contains(app)) continue;
                 var usage = new Usage();
                 foreach (var worker in apps[app])
-                    usage.Include(worker.Usage.Cpu, worker.Usage.Ram, double.NaN);
+                    usage.Include(worker.Usage.Cpu, worker.Usage.Ram, worker.Usage.Io, worker.Usage.OnEngine);
                 rows.Add(new Slice {
                     Key = "app:" + app, Title = app == "Helpers" ? "Other AI tools" : app,
                     Provider = app == "Codex" || app == "Claude" ? "Shared" : "",
-                    Ram = usage.Ram, Cpu = usage.Cpu
+                    Ram = usage.Ram, Cpu = usage.Cpu, Gpu = usage.OnEngine, Io = usage.Io
                 });
             }
 
             double ram = rows.Where(r => !double.IsNaN(r.Ram)).Sum(r => r.Ram);
             double cpu = rows.Where(r => !double.IsNaN(r.Cpu)).Sum(r => r.Cpu);
+            double gpu = rows.Where(r => !double.IsNaN(r.Gpu)).Sum(r => r.Gpu);
             if (whole)
             {
                 rows.Add(new Slice {
                     Key = "other", Title = "Other PC activity", Provider = "",
                     Ram = Math.Max(0, sample.PC.Ram - ram),
-                    Cpu = Math.Max(0, sample.PC.Cpu - cpu)
+                    Cpu = Math.Max(0, sample.PC.Cpu - cpu),
+                    Gpu = Math.Max(0, sample.PC.OnEngine - gpu),
+                    // Physical drive traffic and process I/O are different counters.
+                    Io = double.NaN
                 });
             }
             foreach (var row in rows)
@@ -59,6 +64,8 @@ namespace ActivityHistory
                                      : Fraction(row.Ram, ram);
                 row.CpuShare = whole ? Share(row.Cpu, cpu, sample.PC.Cpu, 100)
                                      : Fraction(row.Cpu, cpu);
+                row.GpuShare = whole ? Share(row.Gpu, gpu, sample.PC.OnEngine, 100)
+                                     : Fraction(row.Gpu, gpu);
             }
             return rows;
         }

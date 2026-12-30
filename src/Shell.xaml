@@ -5,6 +5,17 @@
         Foreground="{DynamicResource Ink}" FontFamily="Segoe UI" FontSize="13"
         UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
   <Window.Resources>
+    <Style x:Key="SliceButton" TargetType="Button">
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Focusable" Value="False"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border Background="{TemplateBinding Background}"/>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
     <Style TargetType="Button">
       <Setter Property="Background" Value="Transparent"/>
       <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
@@ -67,6 +78,10 @@
             <Button Name="WholeLaptop" Content="Whole laptop" Padding="15,7" ToolTip="Compare shares of total laptop capacity"/>
           </StackPanel>
         </Border>
+        <StackPanel Name="Health" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+          <TextBlock Name="Delay" FontSize="12" Visibility="Collapsed"/>
+          <Button Name="GpuBusy" FontSize="13" FontWeight="SemiBold" Visibility="Collapsed"/>
+        </StackPanel>
         <TextBlock Name="Status" Text="Connecting…" Margin="8,0,254,0" HorizontalAlignment="Right"
                    VerticalAlignment="Center" Foreground="{DynamicResource Dim}" TextTrimming="CharacterEllipsis" FontSize="12"/>
       </DockPanel>
@@ -151,43 +166,29 @@
         </Border>
       </Grid>
     </Border>
-    <Grid Grid.Row="2" Name="Overview" Margin="30,16,30,10">
+    <Grid Grid.Row="2" Name="Overview" Margin="26,7,26,4">
       <Grid.RowDefinitions>
-        <RowDefinition Height="Auto"/>
         <RowDefinition Height="Auto"/>
         <RowDefinition Height="Auto"/>
         <RowDefinition Height="*"/>
       </Grid.RowDefinitions>
-      <StackPanel>
-        <TextBlock Text="Memory" FontSize="17" FontWeight="SemiBold"/>
-        <Border Name="MemoryBar" Height="38" Margin="0,8"/>
-        <DockPanel TextElement.Foreground="{DynamicResource Dim}" TextElement.FontSize="12">
-          <TextBlock Name="MemoryUsed"/>
-          <TextBlock Name="MemoryFree" HorizontalAlignment="Right"/>
-        </DockPanel>
-      </StackPanel>
-      <StackPanel Grid.Row="1" Name="Processor" Margin="0,18,0,0">
-        <TextBlock Text="CPU" FontSize="17" FontWeight="SemiBold"/>
-        <Border Name="CpuBar" Height="38" Margin="0,8"/>
-        <DockPanel TextElement.Foreground="{DynamicResource Dim}" TextElement.FontSize="12">
-          <TextBlock Name="CpuUsed"/>
-          <TextBlock Name="CpuFree" HorizontalAlignment="Right"/>
-        </DockPanel>
-      </StackPanel>
-      <Border Grid.Row="2" Name="LegendHead" Margin="0,18,0,4" Padding="10,8"
-              BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1"/>
-      <ScrollViewer Grid.Row="3" Name="LegendScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Name="ResourcesPanel"/>
+      <Border Grid.Row="1" Name="LegendHead" Padding="10,4" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1"/>
+      <ScrollViewer Grid.Row="2" Name="LegendScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Name="Legend"/>
       </ScrollViewer>
     </Grid>
-    <Border Name="LiveFoot" Grid.Row="3" Background="{DynamicResource Base}" Height="50"
+    <Border Name="LiveFoot" Grid.Row="3" Background="{DynamicResource Base}" Height="46"
             BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Line}" Padding="26,0,286,0">
-      <DockPanel VerticalAlignment="Center">
-        <Path Name="Clock" Stroke="{DynamicResource Dim}" StrokeThickness="1.5" StrokeLineJoin="Round"
-              VerticalAlignment="Center" Margin="0,0,9,0" Data="M8,1 A7,7 0 1 1 7.999,1 M8,4 L8,8 11,10"/>
-        <TextBlock Name="JobSummary" Text="Connecting…" VerticalAlignment="Center"
-                   Foreground="{DynamicResource Dim}" TextTrimming="CharacterEllipsis"/>
-      </DockPanel>
+      <Grid VerticalAlignment="Center">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*"/>
+          <ColumnDefinition Name="RunningColumn" Width="*"/>
+        </Grid.ColumnDefinitions>
+        <TextBlock Name="JobSummary" Text="Connecting…" Foreground="{DynamicResource Dim}"
+                   TextTrimming="CharacterEllipsis" Margin="0,0,12,0"/>
+        <TextBlock Name="ActiveJob" Grid.Column="1" TextTrimming="CharacterEllipsis"/>
+      </Grid>
     </Border>
     <StackPanel Name="Settings" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,26,0">
       <CheckBox Name="HideTitles" Content="Hide titles" ToolTip="Replace chat titles and task labels with generic names in this window"/>

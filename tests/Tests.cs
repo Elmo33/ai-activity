@@ -41,8 +41,17 @@ namespace ActivityHistory {
             if(n>=52) Add(s,"three","Check invite links","Codex",80,0,"node","cmd","pwsh");
             Add(s,"shared","Shared apps","Desktop and app server",2594,2,"ChatGPT","codex","Claude");
             Add(s,"unassigned","Unassigned","No confirmed chat",160,1,"node","pwsh","conhost");
-            s.Total.Gpu=8+Math.Sin(n*1.6)+2*Math.Cos(n*.3);
+            s.GpuEngine="3D";
+            foreach(var group in s.Groups.Values) {
+                group.Total.OnEngine=group.Key=="shared"?13:group.Key=="one"?2:group.Key=="two"?1:0;
+                foreach(var worker in group.Workers)
+                    worker.Usage.OnEngine=group.Total.OnEngine*worker.Usage.Ram/group.Total.Ram;
+            }
+            s.Total.Gpu=s.Total.OnEngine=16;
+            s.DiskActive=22+15*Math.Sin(n*.6);
+            s.DiskName="C:"; s.DiskRead=6; s.DiskWrite=9;
             s.PC.Cpu=s.Total.Cpu+17; s.PC.Count=250; s.PC.Gpu=18; s.PC.Ram=17817+s.Total.Ram; s.PC.Io=s.Total.Io+8;
+            s.PC.Gpu=s.PC.OnEngine=34+10*Math.Sin(n*.65);
             var jobs=new List<Job>();
             if(n>=34) jobs.Add(new Job {Key="one",State="running",Label="Database tests",SinceUtc=Start.AddSeconds(170).ToUniversalTime()});
             if(n>=52) jobs.Add(new Job {Key="three",State="waiting",Label="TypeScript",SinceUtc=Start.AddSeconds(260).ToUniversalTime()});
@@ -79,9 +88,74 @@ namespace ActivityHistory {
         }
         static void Click(Button b) { b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); }
 
+        static void DropdownChecks(Desktop ui,Window window,bool dark) {
+            string[] ids={"Memory","Cpu","Gpu","Disk"};
+            var legend=ui.Find<StackPanel>("Legend");
+            var header=(Grid)ui.Find<Border>("LegendHead").Child;
+            // Walk all sixteen configurations. Each click changes one row.
+            int prior=0;
+            for(int step=1;step<=16;step++) {
+                int state=step==16?0:step^(step>>1);
+                int bit=Array.IndexOf(new[]{1,2,4,8},prior^state);
+                Click(ui.Find<Button>(ids[bit]+"Toggle"));
+                prior=state;
+                for(int k=0;k<4;k++) {
+                    bool expanded=(state & (1<<k))==0;
+                    var panel=ui.Find<StackPanel>(ids[k]+"Body");
+                    Check((panel.Visibility==Visibility.Visible)==expanded,"Independent collapse for "+ids[k]);
+                    var toggle=ui.Find<Button>(ids[k]+"Toggle");
+                    Check(System.Windows.Automation.AutomationProperties.GetItemStatus(toggle)==
+                        (expanded?"Expanded":"Collapsed"),"Accessible toggle state");
+                    if(k<3) Check((header.Children[k+1].Visibility==Visibility.Visible)==expanded &&
+                        (((Grid)legend.Children.OfType<Button>().First().Content).Children[k+1].Visibility==Visibility.Visible)==expanded,
+                        "Legend follows "+ids[k]);
+                }
+                if(state==12) {
+                    Click(ui.Find<Button>("Apps"));
+                    Click(ui.Find<Button>("Live"));
+                    Check(ui.Find<StackPanel>("GpuBody").Visibility==Visibility.Collapsed &&
+                        ui.Find<StackPanel>("DiskBody").Visibility==Visibility.Collapsed,"Keep collapsed rows across views");
+                    if(dark) Draw(window,"collapsed",1240,716);
+                }
+            }
+        }
+
+        static void AlertChecks() {
+            var window=Desktop.Shell();
+            var ui=new Desktop(window,true,true);
+            for(int i=0;i<6;i++) {
+                var f=MakeFrame(60);
+                f.Data.Time=Start.AddSeconds(2*i);
+                f.Data.PC.Gpu=f.Data.PC.OnEngine=96;
+                ui.Add(f,true);
+                Check((ui.Find<Button>("GpuBusy").Visibility==Visibility.Visible)==(i==5),"GPU alert timing");
+            }
+            Draw(window,"gpu-busy",870,534);
+            Click(ui.Find<Button>("GpuToggle"));
+            Check(ui.Find<Button>("GpuBusy").Visibility==Visibility.Collapsed,"Hidden GPU stays quiet");
+            Click(ui.Find<Button>("GpuToggle"));
+            ui.ShowHealth(Start.AddSeconds(18));
+            Check(ui.Find<TextBlock>("Delay").Visibility==Visibility.Visible &&
+                ui.Find<Button>("GpuBusy").Visibility==Visibility.Collapsed,"Do not flag stale GPU activity");
+            Draw(window,"late",870,534);
+            ui.ShowHealth(Start.AddSeconds(10));
+            Click(ui.Find<Button>("GpuBusy"));
+            Check(ui.Find<Grid>("Body").Visibility==Visibility.Visible &&
+                ui.Find<StackPanel>("Info").Children.OfType<TextBlock>().Any(x=>x.Text=="GPU"),
+                "Busy shortcut opens the Apps GPU reading");
+            Click(ui.Find<Button>("Live"));
+            var recovery=MakeFrame(62);
+            ui.Add(recovery,true);
+            Check(ui.Find<TextBlock>("Delay").Visibility==Visibility.Collapsed &&
+                ui.Find<Button>("GpuBusy").Visibility==Visibility.Collapsed,"New measurements restore normal status");
+            window.Close();
+        }
+
         static void WindowChecks(bool dark) {
             var window=Desktop.Shell();
             var ui=new Desktop(window,dark,true);
+            foreach(var resource in new[]{"Memory","Cpu","Gpu","Disk"})
+                Check(ui.Find<Button>(resource+"Toggle")!=null,"Missing independent "+resource+" dropdown");
             var head=ui.Find<Border>("LegendHead");
             var list=ui.Find<StackPanel>("Legend");
             var summary=ui.Find<TextBlock>("JobSummary");
@@ -107,7 +181,8 @@ namespace ActivityHistory {
             if(!dark) Draw(window,"shared",870,534);
             for(int i=0;i<=60;i++) ui.Add(MakeFrame(i),i==60);
             Check(summary.Text.Contains("Check invite links") && summary.Text.Contains("0:40") &&
-                summary.Text.Contains("1 running"),"Waiting job and running count");
+                ui.Find<TextBlock>("ActiveJob").Text.Contains("Database tests") &&
+                ui.Find<TextBlock>("ActiveJob").Text.Contains("2:10"),"Separate waiting and running jobs");
             Check(mem.Children.Count==8 && cpu.Children.Count==8,"One segment for each group");
             Check(ui.Find<TextBlock>("MemoryFree").Text.EndsWith(" free") &&
                 ui.Find<TextBlock>("CpuFree").Text.EndsWith(" free"),"Whole laptop by default");
@@ -117,6 +192,26 @@ namespace ActivityHistory {
             Check(Math.Abs(cpu.ColumnDefinitions.Last().ActualWidth/cpu.ActualWidth-
                 (1-MakeFrame(60).Data.PC.Cpu/100))<.003,"Free space on CPU bar");
             Check(ui.Find<ScrollViewer>("LegendScroll").ScrollableHeight==0,"Fit laptop screen");
+            var gpu=(Grid)ui.Find<Border>("GpuBar").Child;
+            var disk=(Grid)ui.Find<Border>("DiskBar").Child;
+            var now=MakeFrame(60).Data;
+            Check(Math.Abs(1-gpu.ColumnDefinitions.Last().ActualWidth/gpu.ActualWidth-now.PC.Gpu/100)<.003 &&
+                Math.Abs(disk.ColumnDefinitions[0].ActualWidth/disk.ActualWidth-now.DiskActive/100)<.003,
+                "Rendered GPU and disk areas match the system readings");
+            Check(ui.Find<TextBlock>("GpuLeader").Text=="ChatGPT" &&
+                ui.Find<TextBlock>("CpuLeader").Text=="Fix image uploads" &&
+                ui.Find<TextBlock>("MemorySum").Text.Contains("AI  20%") &&
+                ui.Find<TextBlock>("DiskUsed").Text=="Read  6.3 MB/s","Different leaders, AI total and physical reads");
+            DropdownChecks(ui,window,dark);
+            Click((Button)gpu.Children[3]);
+            Check(cpu.Children[0].Opacity<.3 && mem.Children[3].Opacity==1,"Select from a visible GPU slice");
+            Click((Button)mem.Children[1]);
+            Check(mem.Children[1].Opacity==1 && cpu.Children[0].Opacity<.3 &&
+                System.Windows.Automation.AutomationProperties.GetName(list.Children.OfType<Button>().ElementAt(1))
+                    .Contains("84 MB"),"Select tiny owner's exact memory across all bars");
+            if(!dark) Draw(window,"selected",1130,700);
+            Click((Button)mem.Children[1]);
+            Check(gpu.Children[0].Opacity==1,"Clear the selection by clicking the same owner");
             if(dark) {
                 Draw(window,"large",2560,1358);
                 Check(ui.Find<Grid>("Page").ActualWidth<1450 &&
@@ -131,6 +226,13 @@ namespace ActivityHistory {
             ui.Add(MakeFrame(61),true);
             Check(first==list.Children.OfType<Button>().First() && mem.Children[1].Opacity<.3,
                 "Preserve selection while sampling");
+            Click(ui.Find<Button>("DiskToggle"));
+            ui.Add(MakeFrame(62),true);
+            Check(ui.Find<StackPanel>("DiskBody").Visibility==Visibility.Collapsed &&
+                !first.ToolTip.ToString().Contains("App I/O"),"Disk stays closed during sample refresh");
+            Click(ui.Find<Button>("DiskToggle"));
+            Check(ui.Find<TextBlock>("DiskSum").Text=="15% active" &&
+                first.ToolTip.ToString().Contains("App I/O"),"Reopening disk shows current data");
             Click(first);
             Check(cpu.Children[1].Opacity==1,"Unpin chat");
             var mask=ui.Find<CheckBox>("HideTitles");
@@ -138,7 +240,9 @@ namespace ActivityHistory {
             mask.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(!first.ToolTip.ToString().Contains("uploads") && !summary.Text.Contains("invite") &&
                 !System.Windows.Automation.AutomationProperties.GetName(first).Contains("uploads") &&
-                !((Border)mem.Children[0]).ToolTip.ToString().Contains("uploads"),"Mask job, legend and bar titles");
+                !((Button)mem.Children[0]).ToolTip.ToString().Contains("uploads") &&
+                !ui.Find<TextBlock>("ActiveJob").Text.Contains("Database") &&
+                !ui.Find<TextBlock>("MemoryLeader").Text.Contains("uploads"),"Mask job, legend and bar titles");
             Click(ui.Find<Button>("AIOnly"));
             Check(mem.Children.Count==7 && mem.ColumnDefinitions.Last().Width.Value<.00001 &&
                 cpu.ColumnDefinitions.Last().Width.Value<.00001 && ui.Find<TextBlock>("MemoryFree").Text=="",
@@ -191,9 +295,12 @@ namespace ActivityHistory {
                 TrackTests.Run();
                 Console.WriteLine("Passed command tracking.");
                 BreakdownTests.Run();
+                LiveStateTests.Run();
                 Console.WriteLine("Passed whole-laptop and AI-only usage calculations.");
                 HistoryChecks();
                 WindowChecks(true); WindowChecks(false);
+                AlertChecks();
+                Console.WriteLine("Passed all 16 row combinations, GPU and disk, segment selection, alerts and recovery.");
                 Console.WriteLine("Passed history, rendering, masking and navigation.");
                 return 0;
             } catch(Exception e) { Console.Error.WriteLine(e); return 1; }

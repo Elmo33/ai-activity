@@ -1,14 +1,14 @@
 # AI Activity
 
 A local Windows monitor for ChatGPT, Codex, Claude and the tasks they start.
-See how much memory and CPU your AI tools use, how much is free, and which
-local tasks are waiting. Keep using your existing desktop apps.
+See which chats and apps use the most memory, CPU and GPU, how busy your
+drive is, and which local tasks are waiting.
 
 [Download the Windows x64 release](https://github.com/Elmo33/ai-activity/releases/latest) ·
 [Track a command](https://github.com/Elmo33/ai-activity/blob/main/docs/tracking.md) ·
 [MIT license](LICENSE)
 
-![Live memory and CPU bars with example chats, shared apps and free capacity](docs/live.png)
+![Live memory, CPU, GPU and disk activity with sample chats and shared apps](docs/live.png)
 
 *The screenshots use fictional tasks and measurements rendered by the test suite.*
 
@@ -18,31 +18,40 @@ local tasks are waiting. Keep using your existing desktop apps.
    `AI-Activity-windows-x64.zip` and extract the entire folder.
 2. Open **AIActivity.exe**. No admin access, login, package manager or setup wizard is needed.
    The release is unsigned. If local policy restricts unsigned files, use an approved build.
-3. **Live** opens on **Whole laptop**. Hover over a row to find it in both
-   bars. Click to keep it highlighted. Click again to clear the selection.
+3. **Live** opens on **Whole laptop**. Click any resource heading to collapse
+   or reopen that row. The app remembers your choices across restarts.
 
 To verify a download, compare the output of
 `Get-FileHash .\AI-Activity-windows-x64.zip -Algorithm SHA256` with the release checksum.
 
-## Read the window
+## Live in version 1.2
 
-- **Whole laptop** uses all installed usable RAM and all CPU capacity as the
-  scales. Colors show identified chats and remaining app usage. Gray covers
-  everything else in use, including Windows. The empty end is free capacity.
-  Point at a row or colored segment for its memory size and CPU usage.
-- **AI only** shows how tracked usage divides among chats and apps. A full
-  bar here can be a small fraction of your laptop. Each process contributes
-  to one row. **Hide titles** masks chat names and task labels for this session.
+- **Whole laptop** shows memory, CPU and GPU as stacked bars. Each names its
+  biggest AI contributor. The underline marks the combined AI share. Gray
+  shows other activity, including Windows. Empty space shows free capacity.
+- **AI only** rescales those three bars to compare tracked usage. Disk activity
+  and the one-minute trends still reflect the laptop.
+- **Select a slice or row** to highlight the same owner across bars and see
+  more precise readings and app I/O. Select it again to clear. Shared apps
+  appear separately from identified chats. Each process counts once.
+- **GPU** stays visible when expanded. After 10 seconds above 90% usage, a
+  shortcut to **Apps** appears. A warning flags readings delayed by eight seconds.
+- **Running and waiting** tasks appear together with time spent in each state.
+  Their presence alone cannot tell you which job is blocking another.
+
+![Live with GPU and disk collapsed](docs/collapsed.png)
+
+## Explore a spike
+
 - **Apps** groups the same processes by app, helper or tracked task. Select
   a metric for GPU, I/O, CPU or memory history. Choose **Whole PC** for system
   history, including physical disk throughput.
 - **History** lets you drag the time cursor, use the arrow keys or **Jump to peak**.
   Compare memory then and now, including jobs that have since finished. The
   top strip stays live. Select **Now** to resume following the newest reading.
-- The **Live** footer shows the oldest waiting task or a running one. **Local
-  tasks** under Apps and History lists jobs reported by a compatible launcher.
-  The timer measures time in the current state. AI Activity cannot see a remote
-  queue. It never schedules work, changes limits or ends processes.
+- **Local tasks** under Apps and History lists jobs reported by a compatible
+  launcher. AI Activity cannot see a remote queue. It never schedules work,
+  changes limits or ends processes.
 
 ![History showing the sample peak with the task that was running](docs/history.png)
 
@@ -83,8 +92,9 @@ open `tracking.md` alongside the executables.
 | --- | --- |
 | RAM | Private resident memory per process. Live uses decimal MB and GB. Apps and History use binary MiB and GiB. System RAM includes other applications and Windows. |
 | CPU | Share of total logical processor capacity. A single fully occupied core can be well below 100%. |
-| GPU | Busiest engine across adapters for each group. Different rows may peak on different engines, so percentages do not add up. |
-| App I/O | Read and write throughput including file, network and device transfers. PC disk shows physical drive throughput. |
+| GPU | Live compares every slice on the laptop's single busiest GPU engine. Apps and History show each group's own busiest engine. Those readings can come from different engines and cannot be added. |
+| Disk | Live shows the busiest physical drive's active time and read and write speeds in decimal MB/s. These are drive-wide measurements. |
+| App I/O | Includes file, network and device transfers. It cannot establish an individual chat's share of physical disk activity. |
 
 Windows samples system and process counters separately. If tracked usage
 briefly exceeds the system reading, the bar fits the measured proportions
@@ -103,7 +113,8 @@ process information, optional task markers and session metadata, including
 titles from the Codex session index and Claude Code session records. A local
 WMI query checks Codex resume command lines for a literal session ID. It
 keeps the ID and discards the command line. It does not open chat transcripts.
-**Hide titles** affects display only. Do not put secrets in task labels.
+**Hide titles** masks chat names and task labels for this session. Keep secrets
+out of task labels. Windows saves collapsed rows under `HKCU\Software\AI Activity`.
 The optional tracker starts the command you supply. That command has its own
 permissions and network behavior.
 
